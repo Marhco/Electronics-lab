@@ -1,0 +1,122 @@
+{
+  "id": "polox_lift_control_v1",
+  "name": "ThePoloX — Lift Motor Control (12V Demo)",
+  "category": "Power Supplies",
+  "description": "Wired 12 V forward-direction motor demo with fuse, enable switch, UP pushbutton and DC motor. Open and press Start Test.",
+  "updatedAt": "2026-12-11",
+  "components": [
+    {
+      "id": "supply",
+      "typeId": "battery_9v",
+      "designator": "BT1",
+      "x": 120,
+      "y": 170,
+      "rotation": 0,
+      "props": {
+        "voltage": 12,
+        "internalResistance": 0.2
+      }
+    },
+    {
+      "id": "fuse",
+      "typeId": "fuse",
+      "designator": "F1",
+      "x": 310,
+      "y": 125,
+      "rotation": 0,
+      "props": {
+        "ratingAmps": 2,
+        "blown": false
+      }
+    },
+    {
+      "id": "enable",
+      "typeId": "switch_spst",
+      "designator": "SW1",
+      "x": 490,
+      "y": 125,
+      "rotation": 0,
+      "props": {
+        "closed": true
+      }
+    },
+    {
+      "id": "up",
+      "typeId": "button_tactile",
+      "designator": "BTN_UP",
+      "x": 660,
+      "y": 125,
+      "rotation": 0,
+      "props": {
+        "closed": true
+      }
+    },
+    {
+      "id": "motor",
+      "typeId": "motor_dc",
+      "designator": "M1",
+      "x": 850,
+      "y": 230,
+      "rotation": 0,
+      "props": {
+        "ratedVoltageV": 12,
+        "resistanceOhm": 30
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "lift_wire_1",
+      "fromComponentId": "supply",
+      "fromPinId": "pos",
+      "toComponentId": "fuse",
+      "toPinId": "p1",
+      "color": "#EAB308",
+      "style": "solid",
+      "waypoints": []
+    },
+    {
+      "id": "lift_wire_2",
+      "fromComponentId": "fuse",
+      "fromPinId": "p2",
+      "toComponentId": "enable",
+      "toPinId": "p1",
+      "color": "#EAB308",
+      "style": "solid",
+      "waypoints": []
+    },
+    {
+      "id": "lift_wire_3",
+      "fromComponentId": "enable",
+      "fromPinId": "p2",
+      "toComponentId": "up",
+      "toPinId": "p1",
+      "color": "#EAB308",
+      "style": "solid",
+      "waypoints": []
+    },
+    {
+      "id": "lift_wire_4",
+      "fromComponentId": "up",
+      "fromPinId": "p2",
+      "toComponentId": "motor",
+      "toPinId": "pos",
+      "color": "#EAB308",
+      "style": "solid",
+      "waypoints": []
+    },
+    {
+      "id": "lift_wire_5",
+      "fromComponentId": "motor",
+      "fromPinId": "neg",
+      "toComponentId": "supply",
+      "toPinId": "neg",
+      "color": "#1E222A",
+      "style": "solid",
+      "waypoints": []
+    }
+  ],
+  "testHistory": [],
+  "uploadedPhotos": [],
+  "notes": "REAL IMPORTABLE CIRCUIT: 12V source -> 2A fuse -> master switch -> UP pushbutton -> 12V motor -> return. Initial switches are ON so Start Test should energize the motor. Toggle BTN_UP closed=false to simulate release, then Start Test again. Approximate ideal steady current 12/(30+0.2+0.1+0.05+0.05) = 0.395 A, depending on simulator's motor model. This is only a forward-running demonstration, not a complete reversible lifting controller. There are NO upper/lower limit switches, reversal circuit, position feedback, or mechanical simulation. The 12V demo motor is NOT a validated actuator for ThePoloX. Mechanical deck target 42 inches above ground; stroke must be measured separately. Do not treat this as fabrication-ready."
+}
