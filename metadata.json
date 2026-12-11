@@ -1,0 +1,10 @@
+{
+  "name": "Electronics Lab",
+  "description": "Interactive electronics simulator, PCB & motherboard explorer, component encyclopedia, virtual repair workbench, and technical learning platform.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
