@@ -1,0 +1,322 @@
+{
+  "id": "polox_48v_demo_v1",
+  "name": "ThePoloX — 48V Battery Load Test",
+  "category": "Power Supplies",
+  "description": "13-series 18650 cell model (48.1 V nominal) driving a 24-ohm 150 W rated virtual load. Press Start Test and inspect current, voltage and power.",
+  "updatedAt": "2026-12-11",
+  "components": [
+    {
+      "id": "cell1",
+      "typeId": "battery_18650",
+      "designator": "CELL1",
+      "x": 160,
+      "y": 100,
+      "rotation": 0,
+      "props": {
+        "voltage": 3.7,
+        "internalResistance": 0.05
+      }
+    },
+    {
+      "id": "cell2",
+      "typeId": "battery_18650",
+      "designator": "CELL2",
+      "x": 340,
+      "y": 100,
+      "rotation": 0,
+      "props": {
+        "voltage": 3.7,
+        "internalResistance": 0.05
+      }
+    },
+    {
+      "id": "cell3",
+      "typeId": "battery_18650",
+      "designator": "CELL3",
+      "x": 520,
+      "y": 100,
+      "rotation": 0,
+      "props": {
+        "voltage": 3.7,
+        "internalResistance": 0.05
+      }
+    },
+    {
+      "id": "cell4",
+      "typeId": "battery_18650",
+      "designator": "CELL4",
+      "x": 700,
+      "y": 100,
+      "rotation": 0,
+      "props": {
+        "voltage": 3.7,
+        "internalResistance": 0.05
+      }
+    },
+    {
+      "id": "cell5",
+      "typeId": "battery_18650",
+      "designator": "CELL5",
+      "x": 880,
+      "y": 100,
+      "rotation": 0,
+      "props": {
+        "voltage": 3.7,
+        "internalResistance": 0.05
+      }
+    },
+    {
+      "id": "cell6",
+      "typeId": "battery_18650",
+      "designator": "CELL6",
+      "x": 160,
+      "y": 245,
+      "rotation": 0,
+      "props": {
+        "voltage": 3.7,
+        "internalResistance": 0.05
+      }
+    },
+    {
+      "id": "cell7",
+      "typeId": "battery_18650",
+      "designator": "CELL7",
+      "x": 340,
+      "y": 245,
+      "rotation": 0,
+      "props": {
+        "voltage": 3.7,
+        "internalResistance": 0.05
+      }
+    },
+    {
+      "id": "cell8",
+      "typeId": "battery_18650",
+      "designator": "CELL8",
+      "x": 520,
+      "y": 245,
+      "rotation": 0,
+      "props": {
+        "voltage": 3.7,
+        "internalResistance": 0.05
+      }
+    },
+    {
+      "id": "cell9",
+      "typeId": "battery_18650",
+      "designator": "CELL9",
+      "x": 700,
+      "y": 245,
+      "rotation": 0,
+      "props": {
+        "voltage": 3.7,
+        "internalResistance": 0.05
+      }
+    },
+    {
+      "id": "cell10",
+      "typeId": "battery_18650",
+      "designator": "CELL10",
+      "x": 880,
+      "y": 245,
+      "rotation": 0,
+      "props": {
+        "voltage": 3.7,
+        "internalResistance": 0.05
+      }
+    },
+    {
+      "id": "cell11",
+      "typeId": "battery_18650",
+      "designator": "CELL11",
+      "x": 160,
+      "y": 390,
+      "rotation": 0,
+      "props": {
+        "voltage": 3.7,
+        "internalResistance": 0.05
+      }
+    },
+    {
+      "id": "cell12",
+      "typeId": "battery_18650",
+      "designator": "CELL12",
+      "x": 340,
+      "y": 390,
+      "rotation": 0,
+      "props": {
+        "voltage": 3.7,
+        "internalResistance": 0.05
+      }
+    },
+    {
+      "id": "cell13",
+      "typeId": "battery_18650",
+      "designator": "CELL13",
+      "x": 520,
+      "y": 390,
+      "rotation": 0,
+      "props": {
+        "voltage": 3.7,
+        "internalResistance": 0.05
+      }
+    },
+    {
+      "id": "load",
+      "typeId": "resistor",
+      "designator": "R_LOAD",
+      "x": 580,
+      "y": 580,
+      "rotation": 0,
+      "props": {
+        "resistance": 24,
+        "powerRatingW": 150
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "wire_polox_1",
+      "fromComponentId": "cell1",
+      "fromPinId": "pos",
+      "toComponentId": "cell2",
+      "toPinId": "neg",
+      "color": "#EF4444",
+      "style": "solid",
+      "waypoints": []
+    },
+    {
+      "id": "wire_polox_2",
+      "fromComponentId": "cell2",
+      "fromPinId": "pos",
+      "toComponentId": "cell3",
+      "toPinId": "neg",
+      "color": "#EF4444",
+      "style": "solid",
+      "waypoints": []
+    },
+    {
+      "id": "wire_polox_3",
+      "fromComponentId": "cell3",
+      "fromPinId": "pos",
+      "toComponentId": "cell4",
+      "toPinId": "neg",
+      "color": "#EF4444",
+      "style": "solid",
+      "waypoints": []
+    },
+    {
+      "id": "wire_polox_4",
+      "fromComponentId": "cell4",
+      "fromPinId": "pos",
+      "toComponentId": "cell5",
+      "toPinId": "neg",
+      "color": "#EF4444",
+      "style": "solid",
+      "waypoints": []
+    },
+    {
+      "id": "wire_polox_5",
+      "fromComponentId": "cell5",
+      "fromPinId": "pos",
+      "toComponentId": "cell6",
+      "toPinId": "neg",
+      "color": "#EF4444",
+      "style": "solid",
+      "waypoints": []
+    },
+    {
+      "id": "wire_polox_6",
+      "fromComponentId": "cell6",
+      "fromPinId": "pos",
+      "toComponentId": "cell7",
+      "toPinId": "neg",
+      "color": "#EF4444",
+      "style": "solid",
+      "waypoints": []
+    },
+    {
+      "id": "wire_polox_7",
+      "fromComponentId": "cell7",
+      "fromPinId": "pos",
+      "toComponentId": "cell8",
+      "toPinId": "neg",
+      "color": "#EF4444",
+      "style": "solid",
+      "waypoints": []
+    },
+    {
+      "id": "wire_polox_8",
+      "fromComponentId": "cell8",
+      "fromPinId": "pos",
+      "toComponentId": "cell9",
+      "toPinId": "neg",
+      "color": "#EF4444",
+      "style": "solid",
+      "waypoints": []
+    },
+    {
+      "id": "wire_polox_9",
+      "fromComponentId": "cell9",
+      "fromPinId": "pos",
+      "toComponentId": "cell10",
+      "toPinId": "neg",
+      "color": "#EF4444",
+      "style": "solid",
+      "waypoints": []
+    },
+    {
+      "id": "wire_polox_10",
+      "fromComponentId": "cell10",
+      "fromPinId": "pos",
+      "toComponentId": "cell11",
+      "toPinId": "neg",
+      "color": "#EF4444",
+      "style": "solid",
+      "waypoints": []
+    },
+    {
+      "id": "wire_polox_11",
+      "fromComponentId": "cell11",
+      "fromPinId": "pos",
+      "toComponentId": "cell12",
+      "toPinId": "neg",
+      "color": "#EF4444",
+      "style": "solid",
+      "waypoints": []
+    },
+    {
+      "id": "wire_polox_12",
+      "fromComponentId": "cell12",
+      "fromPinId": "pos",
+      "toComponentId": "cell13",
+      "toPinId": "neg",
+      "color": "#EF4444",
+      "style": "solid",
+      "waypoints": []
+    },
+    {
+      "id": "wire_polox_13",
+      "fromComponentId": "cell13",
+      "fromPinId": "pos",
+      "toComponentId": "load",
+      "toPinId": "p1",
+      "color": "#EF4444",
+      "style": "solid",
+      "waypoints": []
+    },
+    {
+      "id": "wire_polox_14",
+      "fromComponentId": "load",
+      "fromPinId": "p2",
+      "toComponentId": "cell1",
+      "toPinId": "neg",
+      "color": "#1E222A",
+      "style": "solid",
+      "waypoints": []
+    }
+  ],
+  "testHistory": [],
+  "uploadedPhotos": [],
+  "notes": "48.1 V open-circuit nominal. 13 cells at 0.05 Ω each = 0.65 Ω internal resistance. Expected I=48.1/(24+0.65)=1.9513 A, load voltage ≈46.83 V, load power ≈91.38 W. This is an illustrative DC model, not an actual battery pack design. Import via My Projects → Import Project (.json), then Open → Start Test."
+}
