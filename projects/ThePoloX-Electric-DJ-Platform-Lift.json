@@ -1,0 +1,111 @@
+{
+  "id": "polox_lift_concept_a_v1",
+  "name": "ThePoloX — Electric DJ Platform Lift",
+  "category": "Power Supplies",
+  "description": "Mechanical lift concept and dimensioned design notes: deck target 42 in; assumed closed height 24 in; preliminary travel 18 in. This is not a circuit simulation.",
+  "updatedAt": "2026-12-11",
+  "components": [],
+  "wires": [],
+  "testHistory": [],
+  "uploadedPhotos": [],
+  "notes": "MECHANICAL DESIGN — not simulated by Circuit Builder.\n\nGoal: Denon Prime Go DJ platform rises vertically to 42 in (1066.8 mm) above ground after lid opens.\nAssumed case-top height: 24 in (609.6 mm); conceptual travel: 18 in (457.2 mm). IMPORTANT: actual lowered deck top is not necessarily at case top, so required actuator travel must be remeasured.\nConcept case outer size: 30 × 22 × 24 in (762 × 558.8 × 609.6 mm), NOT final dimensions.\nConcept platform: 24 × 16 in (609.6 × 406.4 mm), NOT verified against equipment.\nSuggested architecture: two linear guides plus centrally driven lift carriage. Actuator stroke, thrust, mounting geometry, case wall thickness, lid clearance, stability, wiring and power requirements remain TBD.\n\nDetailed structured dimensions and constraints are in the mechanicalDesign property of this JSON. Circuit Builder does not yet simulate mechanical movement; this project can be imported under My Projects to preserve the design notes.",
+  "mechanicalDesign": {
+    "title": "ThePoloX Vertical DJ Deck Lift — Concept A",
+    "revision": "0.1",
+    "designStage": "preliminary / not mechanically validated",
+    "measurementReference": "Heights measured from level ground to top surface of DJ deck; case height is assumed, not surveyed.",
+    "measurements": {
+      "closed_case_top_height": {
+        "in": 24,
+        "mm": 609.6,
+        "status": "assumption_verify"
+      },
+      "raised_deck_top_height": {
+        "in": 42,
+        "mm": 1066.8,
+        "status": "user_target"
+      },
+      "nominal_vertical_travel": {
+        "in": 18,
+        "mm": 457.2,
+        "status": "assumption_verify"
+      },
+      "provisional_outer_case_width": {
+        "in": 30,
+        "mm": 762,
+        "status": "concept_only"
+      },
+      "provisional_outer_case_depth": {
+        "in": 22,
+        "mm": 558.8,
+        "status": "concept_only"
+      },
+      "provisional_outer_case_height": {
+        "in": 24,
+        "mm": 609.6,
+        "status": "concept_only"
+      },
+      "provisional_platform_width": {
+        "in": 24,
+        "mm": 609.6,
+        "status": "concept_only"
+      },
+      "provisional_platform_depth": {
+        "in": 16,
+        "mm": 406.4,
+        "status": "concept_only"
+      },
+      "provisional_lid_panel_depth": {
+        "in": 18,
+        "mm": 457.2,
+        "status": "concept_only"
+      },
+      "provisional_deck_thickness": {
+        "in": 0.75,
+        "mm": 19,
+        "status": "concept_only"
+      }
+    },
+    "architecture": {
+      "type": "guided vertical carriage with electrically powered actuator",
+      "liftGuides": "Two parallel linear guides, one on each side; spacing and rail rating TBD",
+      "actuator": "One synchronized centrally mounted linear actuator or equivalent lift drive; actual actuator stroke and mounting geometry TBD",
+      "deck": "removable platform supporting Denon Prime Go",
+      "lid": "hinged case lid opens before deck rises; hinges and lid sweep require clearance check",
+      "lowerPosition": "deck stowed within closed case; deck-top height to be confirmed",
+      "upperPosition": "deck top 42 in above ground",
+      "travel": "18 in is difference between assumed 24-in reference and 42-in target, not confirmed actuator stroke"
+    },
+    "equipment": {
+      "controller": "Denon Prime Go",
+      "dimensions": "Manufacturer dimensions to verify before fabrication",
+      "mountingClearance": "minimum clearances for cable plugs, ventilation, lid sweep and hand access TBD"
+    },
+    "loadCases": {
+      "controllerMassKg": null,
+      "platformMassKg": null,
+      "cableAccessoryMassKg": null,
+      "totalMovingMassKg": null,
+      "designLoadN": null,
+      "actuatorThrustN": null,
+      "notes": "Do not select actuator or rail without weighing all moving items and defining geometry and load factors."
+    },
+    "requirements": [
+      "No setup after opening lid other than activating electric lift",
+      "DJ deck target working height 42 in",
+      "Stowed position clears closed lid",
+      "Keep lifting load supported by guides, not actuator side load",
+      "Maintain clearance for cables and connectors"
+    ],
+    "verificationNeeded": [
+      "Measure actual case exterior and interior",
+      "Confirm actual deck top in lowered position",
+      "Measure Denon Prime Go and cable clearance",
+      "Select actuator stroke and travel stops",
+      "Calculate rail and mounting reactions",
+      "Check stability and trailer centre of gravity at full extension",
+      "Verify available electrical supply and lift duty cycle"
+    ],
+    "mechanicalSimulationSupported": false
+  }
+}
