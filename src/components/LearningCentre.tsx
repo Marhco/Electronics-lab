@@ -1,20 +1,43 @@
 import React, { useState } from 'react';
-import { BookOpen, Play, CheckCircle2, XCircle, Wrench } from 'lucide-react';
+import { BookOpen, Play, CheckCircle2, XCircle, Wrench, Lock } from 'lucide-react';
 import { LEARNING_CHALLENGES, LEARNING_LESSONS, LearningLesson } from '../data/learningData';
-import { LearningChallenge } from '../types/electronics';
+import { LearningChallenge, ModuleId } from '../types/electronics';
+import { useEntitlements } from '../entitlements/EntitlementContext';
+import { FeatureGateBanner } from './FeatureGateBanner';
 
 interface LearningCentreProps {
   onStartChallenge: (challenge: LearningChallenge) => void;
   onGoToRepairLab: () => void;
+  onOpenMarketplace: (highlightModule?: ModuleId) => void;
 }
 
 export const LearningCentre: React.FC<LearningCentreProps> = ({
   onStartChallenge,
   onGoToRepairLab,
+  onOpenMarketplace,
 }) => {
+  const { checkFeature } = useEntitlements();
+  const advancedChallengeAccess = checkFeature('pro.advanced_challenges');
+  const canRunAdvanced = advancedChallengeAccess.access === 'full';
+
   const [levelFilter, setLevelFilter] = useState<'All' | 'Beginner' | 'Intermediate' | 'Advanced'>('All');
   const [selectedLesson, setSelectedLesson] = useState<LearningLesson>(LEARNING_LESSONS[0]);
   const [quizAnswer, setQuizAnswer] = useState<Record<string, number>>({});
+  const [lockedChallengeHint, setLockedChallengeHint] = useState<string | null>(null);
+
+  const isChallengeLocked = (ch: LearningChallenge) =>
+    ch.level !== 'Beginner' && !canRunAdvanced;
+
+  const handleLaunchChallenge = (ch: LearningChallenge) => {
+    if (isChallengeLocked(ch)) {
+      setLockedChallengeHint(
+        `"${ch.title}" (${ch.level}) is part of Engineering Pro. All Beginner lessons and challenges remain free.`
+      );
+      return;
+    }
+    setLockedChallengeHint(null);
+    onStartChallenge(ch);
+  };
 
   const visibleLessons = LEARNING_LESSONS.filter(
     (l) => levelFilter === 'All' || l.level === levelFilter
@@ -82,26 +105,44 @@ export const LearningCentre: React.FC<LearningCentreProps> = ({
             <div className="text-[11px] font-semibold text-[#94A3B8] px-1">
               Hands-On Circuit Challenges
             </div>
-            {LEARNING_CHALLENGES.map((ch) => (
-              <div
-                key={ch.id}
-                className="p-3 border border-[#232833] bg-[#15181F] space-y-2 text-xs"
-              >
-                <div className="flex items-center justify-between text-[10px] font-mono">
-                  <span className="text-[#FACC15]">{ch.level}</span>
-                  <span className="text-[#64748B]">Hints opt-in</span>
-                </div>
-                <div className="font-semibold text-white">{ch.title}</div>
-                <p className="text-[11px] text-[#94A3B8] leading-relaxed">{ch.objective}</p>
-                <button
-                  onClick={() => onStartChallenge(ch)}
-                  className="w-full flex items-center justify-center gap-1.5 py-1.5 bg-[#FACC15] hover:bg-[#FDE047] text-[#0B0C0E] font-semibold text-[11px] cursor-pointer"
+            {LEARNING_CHALLENGES.map((ch) => {
+              const locked = isChallengeLocked(ch);
+              return (
+                <div
+                  key={ch.id}
+                  className="p-3 border border-[#232833] bg-[#15181F] space-y-2 text-xs"
                 >
-                  <Play className="w-3 h-3 fill-current" />
-                  Launch in Circuit Builder
-                </button>
-              </div>
-            ))}
+                  <div className="flex items-center justify-between text-[10px] font-mono">
+                    <span className="text-[#FACC15]">{ch.level}</span>
+                    <span className="text-[#64748B]">
+                      {locked ? 'Engineering Pro' : 'Free · Hints opt-in'}
+                    </span>
+                  </div>
+                  <div className="font-semibold text-white">{ch.title}</div>
+                  <p className="text-[11px] text-[#94A3B8] leading-relaxed">{ch.objective}</p>
+                  <button
+                    onClick={() => handleLaunchChallenge(ch)}
+                    className={`w-full flex items-center justify-center gap-1.5 py-1.5 font-semibold text-[11px] cursor-pointer ${
+                      locked
+                        ? 'border border-[#323948] text-[#CBD5E1] hover:border-[#FACC15] hover:text-[#FACC15]'
+                        : 'bg-[#FACC15] hover:bg-[#FDE047] text-[#0B0C0E]'
+                    }`}
+                  >
+                    {locked ? (
+                      <>
+                        <Lock className="w-3 h-3" />
+                        Unlock Challenge (Pro)
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3 h-3 fill-current" />
+                        Launch in Circuit Builder
+                      </>
+                    )}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </div>
       </aside>
@@ -109,6 +150,13 @@ export const LearningCentre: React.FC<LearningCentreProps> = ({
       {/* Main Lesson Reader & Quiz */}
       <div className="flex-1 overflow-y-auto p-6">
         <div className="max-w-3xl mx-auto space-y-6">
+          {lockedChallengeHint && !canRunAdvanced && (
+            <FeatureGateBanner
+              resolution={advancedChallengeAccess}
+              onOpenMarketplace={onOpenMarketplace}
+              customMessage={lockedChallengeHint}
+            />
+          )}
           <div className="pb-4 border-b border-[#262B35]">
             <div className="text-xs font-mono text-[#FACC15]">
               {selectedLesson.level} Track · {selectedLesson.duration}
@@ -184,10 +232,14 @@ export const LearningCentre: React.FC<LearningCentreProps> = ({
           <div className="flex flex-wrap items-center gap-3 pt-2">
             {linkedChallenge && (
               <button
-                onClick={() => onStartChallenge(linkedChallenge)}
+                onClick={() => handleLaunchChallenge(linkedChallenge)}
                 className="flex items-center gap-2 px-5 py-2.5 bg-[#FACC15] hover:bg-[#FDE047] text-[#0B0C0E] text-xs font-bold cursor-pointer"
               >
-                <Play className="w-3.5 h-3.5 fill-current" />
+                {isChallengeLocked(linkedChallenge) ? (
+                  <Lock className="w-3.5 h-3.5" />
+                ) : (
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                )}
                 Practice Now: {linkedChallenge.title}
               </button>
             )}

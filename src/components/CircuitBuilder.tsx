@@ -32,6 +32,12 @@ import {
   Camera,
   X,
   Compass,
+  Lock,
+  ExternalLink,
+  ShoppingCart,
+  StickyNote,
+  Plus,
+  MapPin,
 } from 'lucide-react';
 import {
   WIRE_COLORS,
@@ -42,6 +48,8 @@ import {
   ComponentDefinition,
   DmmProbeState,
   LearningChallenge,
+  ModuleId,
+  OscilloscopeChannelData,
   PhotoInventoryItem,
   PlacedComponent,
   SimulationResult,
@@ -57,11 +65,43 @@ import {
   removeComponentsAndWires,
 } from '../engine/connectionManager';
 import { simulateCircuit } from '../engine/circuitSimulator';
+import { buildSupplierReferences } from '../utils/suppliers';
 import { ComponentGraphic } from './ComponentGraphic';
 import { HoverCardData, HoverIdCard } from './HoverIdCard';
 import { DigitalMultimeterPanel, OscilloscopeView } from './DiagnosticPanels';
 import { BeginnerTutorial } from './BeginnerTutorial';
 import { PhotoInventoryModal } from './PhotoInventoryModal';
+import { useEntitlements } from '../entitlements/EntitlementContext';
+import { FeatureGateBanner } from './FeatureGateBanner';
+
+const PREVIEW_OSCILLOSCOPE_WAVEFORMS: OscilloscopeChannelData[] = [
+  {
+    label: 'Preview CH1 · 5V RC Step',
+    nodeId: 'preview_rc',
+    waveformType: 'RC_STEP',
+    vMin: 0,
+    vMax: 5.0,
+    vAvg: 3.62,
+    frequencyHz: 0,
+    samples: Array.from({ length: 40 }, (_, i) => {
+      const t = i * 0.5;
+      return { timeMs: t, voltage: Number((5 * (1 - Math.exp(-t / 4.2))).toFixed(3)) };
+    }),
+  },
+  {
+    label: 'Preview CH2 · 555 PWM (250 Hz)',
+    nodeId: 'preview_pwm',
+    waveformType: 'PWM_ASTABLE',
+    vMin: 0,
+    vMax: 5.0,
+    vAvg: 2.5,
+    frequencyHz: 250,
+    samples: Array.from({ length: 40 }, (_, i) => ({
+      timeMs: i * 0.5,
+      voltage: Math.floor(i / 4) % 2 === 0 ? 5.0 : 0.0,
+    })),
+  },
+];
 
 interface CircuitBuilderProps {
   components: PlacedComponent[];
@@ -90,12 +130,16 @@ interface CircuitBuilderProps {
   onAskAi: (prompt: string) => void;
   photoInventory: PhotoInventoryItem[];
   onAddPhotoInventoryItem: (item: PhotoInventoryItem) => void;
+  onUpdatePhotoInventoryItem: (id: string, patch: Partial<PhotoInventoryItem>) => void;
   onRemovePhotoInventoryItem: (id: string) => void;
   onClearPhotoInventory: () => void;
   tutorialStep: number | null;
   onSetTutorialStep: (step: number) => void;
   onStartTutorial: () => void;
   onDismissTutorial: () => void;
+  onOpenMarketplace: (highlightModule?: ModuleId) => void;
+  requestedBottomTab?: 'report' | 'oscilloscope' | null;
+  onConsumeRequestedBottomTab?: () => void;
 }
 
 const DIAGNOSTIC_TOOLS = [
@@ -125,19 +169,43 @@ export const CircuitBuilder: React.FC<CircuitBuilderProps> = ({
   onAskAi,
   photoInventory,
   onAddPhotoInventoryItem,
+  onUpdatePhotoInventoryItem,
   onRemovePhotoInventoryItem,
   onClearPhotoInventory,
   tutorialStep,
   onSetTutorialStep,
   onStartTutorial,
   onDismissTutorial,
+  onOpenMarketplace,
+  requestedBottomTab,
+  onConsumeRequestedBottomTab,
 }) => {
+  const { checkFeature } = useEntitlements();
+  const scopeAccess = checkFeature('pro.oscilloscope');
+  const logicAccess = checkFeature('pro.logic_probe');
+  const canUseScope = scopeAccess.access === 'full';
+  const canUseLogicProbe = logicAccess.access === 'full';
+
   // STRICT DELAYED FEEDBACK STATE: null during construction; populated ONLY when START TEST is pressed
   const [simResult, setSimResult] = useState<SimulationResult | null>(null);
   const [hasTestedInSession, setHasTestedInSession] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [bottomTab, setBottomTab] = useState<'report' | 'measurements' | 'oscilloscope' | 'history' | 'logs'>('report');
+  const [expandedInventoryIds, setExpandedInventoryIds] = useState<Record<string, boolean>>({});
+  const [activeInventorySpots, setActiveInventorySpots] = useState<Record<string, string>>({});
+  const [lightboxItemId, setLightboxItemId] = useState<string | null>(null);
+  const [logicProbeNoticeOpen, setLogicProbeNoticeOpen] = useState(false);
+  const [bottomTab, setBottomTab] = useState<'report' | 'measurements' | 'oscilloscope' | 'history' | 'logs'>(
+    requestedBottomTab ?? 'report'
+  );
   const [bottomExpanded, setBottomExpanded] = useState(true);
+
+  useEffect(() => {
+    if (requestedBottomTab) {
+      setBottomTab(requestedBottomTab);
+      setBottomExpanded(true);
+      onConsumeRequestedBottomTab?.();
+    }
+  }, [requestedBottomTab, onConsumeRequestedBottomTab]);
 
   // Sidebars & View State
   const [leftOpen, setLeftOpen] = useState(true);
@@ -724,10 +792,11 @@ export const CircuitBuilder: React.FC<CircuitBuilderProps> = ({
                   <Camera className="w-5 h-5" />
                 </div>
                 <div className="space-y-1.5">
-                  <div className="text-xs font-semibold text-white">No Photographed Parts Yet</div>
+                  <div className="text-xs font-semibold text-white">Start With a Photo</div>
                   <p className="text-[11px] text-[#94A3B8] leading-relaxed">
-                    Your inventory only stores real electronic components you take pictures of.
-                    Snap a photo of a battery, resistor, LED, or chip to get started.
+                    Take or upload a photo of any PCB board or electronic part. Tell us what you
+                    already know and what you don&apos;t—we&apos;ll label it, explain it, add buy
+                    links, and save your notes here.
                   </p>
                 </div>
                 <div className="space-y-2 pt-1">
@@ -736,7 +805,7 @@ export const CircuitBuilder: React.FC<CircuitBuilderProps> = ({
                     className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-[#FACC15] hover:bg-[#FDE047] text-[#0B0C0E] text-xs font-bold cursor-pointer"
                   >
                     <Camera className="w-3.5 h-3.5" />
-                    Take Photo of a Part
+                    Take / Upload Photo
                   </button>
                   {tutorialStep === null && (
                     <button
@@ -744,15 +813,15 @@ export const CircuitBuilder: React.FC<CircuitBuilderProps> = ({
                       className="w-full flex items-center justify-center gap-1.5 px-3 py-2 border border-[#323948] text-[#CBD5E1] hover:border-[#FACC15] hover:text-[#FACC15] text-xs cursor-pointer"
                     >
                       <Compass className="w-3.5 h-3.5" />
-                      Start Beginner Tutorial
+                      Show Step-by-Step Guide
                     </button>
                   )}
                 </div>
               </div>
             ) : (
               <div className="flex-1 overflow-y-auto divide-y divide-[#1E222B]">
-                {/* User's Photographed Components */}
-                <div className="p-2 space-y-1.5">
+                {/* User's Photographed Components & PCBs */}
+                <div className="p-2 space-y-2.5">
                   {filteredPhotoInventory.length === 0 ? (
                     <div className="py-6 text-center text-[11px] text-[#64748B]">
                       No photographed parts match &ldquo;{searchQuery}&rdquo;.
@@ -760,6 +829,22 @@ export const CircuitBuilder: React.FC<CircuitBuilderProps> = ({
                   ) : (
                     filteredPhotoInventory.map((item) => {
                       const def = getComponentDef(item.matchedTypeId);
+                      const isExpanded = Boolean(expandedInventoryIds[item.id]);
+                      const spots = item.labeledSpots ?? [];
+                      const selectedSpot =
+                        spots.find((s) => s.id === activeInventorySpots[item.id]) ?? spots[0] ?? null;
+                      const buyQuery =
+                        item.replacementSearchQuery ||
+                        (item.partNumber && item.partNumber !== 'Unverified'
+                          ? item.partNumber
+                          : item.customName);
+                      const suppliers = buildSupplierReferences(
+                        buyQuery,
+                        item.manufacturer,
+                        item.customName,
+                        settings.preferredSupplierRegion
+                      ).slice(0, 4);
+
                       return (
                         <div
                           key={item.id}
@@ -767,46 +852,221 @@ export const CircuitBuilder: React.FC<CircuitBuilderProps> = ({
                           onDragStart={(e) =>
                             e.dataTransfer.setData('application/x-electronics-photo-item', item.id)
                           }
-                          onClick={() =>
-                            placeComponentAt(
-                              item.matchedTypeId,
-                              (340 + (components.length % 5) * 40 - pan.x) / zoom,
-                              (200 + (components.length % 4) * 35 - pan.y) / zoom,
-                              item.detectedProps,
-                              item.customName
-                            )
-                          }
-                          className="flex items-center gap-2.5 p-2 bg-[#15181F] hover:bg-[#1D222D] border border-[#222731] hover:border-[#FACC15]/50 transition-colors cursor-grab active:cursor-grabbing"
+                          className="bg-[#15181F] border border-[#242A36] hover:border-[#374052] transition-colors"
                         >
-                          <div className="w-11 h-11 shrink-0 bg-black border border-[#232833] overflow-hidden flex items-center justify-center">
-                            <img
-                              src={item.photoDataUrl}
-                              alt={item.customName}
-                              className="w-full h-full object-cover"
-                            />
+                          {/* Top Row: Thumbnail + Identity + Actions */}
+                          <div className="flex items-start gap-2.5 p-2">
+                            <button
+                              type="button"
+                              onClick={() => setLightboxItemId(item.id)}
+                              title="View labeled photo"
+                              className="relative w-12 h-12 shrink-0 bg-black border border-[#282F3D] hover:border-[#FACC15] overflow-hidden flex items-center justify-center cursor-pointer"
+                            >
+                              <img
+                                src={item.photoDataUrl}
+                                alt={item.customName}
+                                className="w-full h-full object-cover"
+                              />
+                              {spots.length > 0 && (
+                                <span className="absolute bottom-0 right-0 px-1 bg-black/80 text-[9px] font-mono text-[#FACC15]">
+                                  {spots.length}
+                                </span>
+                              )}
+                            </button>
+
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-1">
+                                <div className="text-xs font-semibold text-[#E2E8F0] truncate">
+                                  {item.customName}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => onRemovePhotoInventoryItem(item.id)}
+                                  className="p-0.5 text-[#64748B] hover:text-rose-400 cursor-pointer shrink-0"
+                                  title="Remove from inventory"
+                                  aria-label={`Remove ${item.customName} from inventory`}
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                              <div className="text-[10px] text-[#94A3B8] truncate">
+                                {item.itemKind === 'pcb' ? 'PCB Board' : def?.shortName ?? 'Part'} ·{' '}
+                                {item.confidence}
+                              </div>
+                              <div className="flex items-center gap-1.5 mt-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    placeComponentAt(
+                                      item.matchedTypeId,
+                                      (340 + (components.length % 5) * 40 - pan.x) / zoom,
+                                      (200 + (components.length % 4) * 35 - pan.y) / zoom,
+                                      item.detectedProps,
+                                      item.customName
+                                    )
+                                  }
+                                  className="flex items-center gap-1 px-2 py-0.5 bg-[#1D222D] hover:bg-[#FACC15] text-[#E2E8F0] hover:text-[#0B0C0E] border border-[#2F3748] text-[10px] font-medium cursor-pointer"
+                                  title="Place this part onto the circuit workbench"
+                                >
+                                  <Plus className="w-2.5 h-2.5" />
+                                  Place
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedInventoryIds((prev) => ({
+                                      ...prev,
+                                      [item.id]: !prev[item.id],
+                                    }))
+                                  }
+                                  className={`flex items-center gap-1 px-2 py-0.5 border text-[10px] cursor-pointer ${
+                                    isExpanded
+                                      ? 'bg-[#FACC15]/15 border-[#FACC15]/60 text-[#FACC15]'
+                                      : 'bg-[#101319] border-[#282F3D] text-[#CBD5E1] hover:border-[#475569]'
+                                  }`}
+                                >
+                                  <ShoppingCart className="w-2.5 h-2.5" />
+                                  {isExpanded ? 'Hide Details' : 'Labels & Buy'}
+                                </button>
+                              </div>
+                            </div>
                           </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="text-xs font-medium text-[#E2E8F0] truncate">
-                              {item.customName}
+
+                          {/* Expandable Labeled Photo, Explanation & Replacement Part Links */}
+                          {isExpanded && (
+                            <div className="px-2.5 pb-2.5 pt-2 border-t border-[#222732] bg-[#101319] space-y-2.5">
+                              {/* Mini Labeled Photo */}
+                              {spots.length > 0 && (
+                                <div className="space-y-1.5">
+                                  <div className="relative bg-black border border-[#262B35] aspect-[4/3] overflow-hidden">
+                                    <img
+                                      src={item.photoDataUrl}
+                                      alt={item.customName}
+                                      className="w-full h-full object-contain"
+                                    />
+                                    {spots.map((spot, idx) => {
+                                      const active = selectedSpot?.id === spot.id;
+                                      return (
+                                        <button
+                                          key={spot.id}
+                                          type="button"
+                                          onClick={() =>
+                                            setActiveInventorySpots((prev) => ({
+                                              ...prev,
+                                              [item.id]: spot.id,
+                                            }))
+                                          }
+                                          style={{ left: `${spot.x}%`, top: `${spot.y}%` }}
+                                          title={spot.label}
+                                          className={`absolute -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full border font-mono text-[9px] font-bold flex items-center justify-center cursor-pointer ${
+                                            spot.knownByUser
+                                              ? 'bg-emerald-500 border-white text-[#0B0C0E]'
+                                              : 'bg-[#FACC15] border-[#0B0C0E] text-[#0B0C0E]'
+                                          } ${active ? 'scale-125 ring-2 ring-white z-10' : ''}`}
+                                        >
+                                          {idx + 1}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+
+                                  {selectedSpot && (
+                                    <div className="p-2 bg-[#141821] border border-[#252B37] space-y-1">
+                                      <div className="flex items-center justify-between gap-1 text-[10px]">
+                                        <span className="font-semibold text-white flex items-center gap-1 truncate">
+                                          <MapPin className="w-3 h-3 text-[#FACC15] shrink-0" />
+                                          {selectedSpot.label}
+                                        </span>
+                                        <span
+                                          className={
+                                            selectedSpot.knownByUser
+                                              ? 'text-emerald-400 shrink-0'
+                                              : 'text-[#FACC15] shrink-0'
+                                          }
+                                        >
+                                          {selectedSpot.knownByUser ? 'Known' : 'Explained'}
+                                        </span>
+                                      </div>
+                                      <p className="text-[10px] text-[#CBD5E1] leading-relaxed">
+                                        {selectedSpot.role}
+                                      </p>
+                                      {selectedSpot.replacementQuery && (
+                                        <div className="flex flex-wrap gap-1 pt-1">
+                                          {buildSupplierReferences(
+                                            selectedSpot.replacementQuery,
+                                            '',
+                                            selectedSpot.label,
+                                            settings.preferredSupplierRegion
+                                          )
+                                            .slice(0, 2)
+                                            .map((sup) => (
+                                              <a
+                                                key={sup.supplierName}
+                                                href={sup.searchUrl}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-[#0C0E12] border border-[#2C3444] hover:border-[#FACC15] text-[9px] text-[#E2E8F0] hover:text-[#FACC15]"
+                                              >
+                                                {sup.supplierName}
+                                                <ExternalLink className="w-2.5 h-2.5" />
+                                              </a>
+                                            ))}
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+
+                              {/* Plain-English Explanation */}
+                              {(item.unknownExplanation || item.summary) && (
+                                <div className="text-[10px] text-[#CBD5E1] leading-relaxed">
+                                  <span className="font-mono text-[#FACC15]">Explained: </span>
+                                  {item.unknownExplanation || item.summary}
+                                </div>
+                              )}
+
+                              {/* Direct Replacement Purchase Links */}
+                              <div className="space-y-1">
+                                <div className="text-[10px] font-mono text-[#94A3B8]">
+                                  Buy Replacement Parts ({settings.preferredSupplierRegion}):
+                                </div>
+                                <div className="flex flex-wrap gap-1">
+                                  {suppliers.map((sup) => (
+                                    <a
+                                      key={sup.supplierName}
+                                      href={sup.searchUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 px-2 py-1 bg-[#171B24] border border-[#2E3545] hover:border-[#FACC15] text-[10px] text-[#E2E8F0] hover:text-[#FACC15]"
+                                    >
+                                      <span>{sup.supplierName}</span>
+                                      <ExternalLink className="w-2.5 h-2.5" />
+                                    </a>
+                                  ))}
+                                </div>
+                              </div>
                             </div>
-                            <div className="text-[10px] text-[#94A3B8] truncate">
-                              {def?.shortName ?? item.matchedTypeId} · {item.confidence}
-                            </div>
-                            <div className="text-[10px] text-[#64748B] truncate">
-                              Captured {item.capturedAt}
-                            </div>
+                          )}
+
+                          {/* Always-Available Notes Section Directly Under Each Part */}
+                          <div className="px-2 pb-2 pt-1.5 border-t border-[#1F2430] bg-[#11141B]">
+                            <label className="block space-y-1">
+                              <span className="flex items-center gap-1 text-[10px] font-mono text-[#94A3B8]">
+                                <StickyNote className="w-2.5 h-2.5 text-[#FACC15]" />
+                                Notes
+                              </span>
+                              <textarea
+                                rows={2}
+                                value={item.notes ?? ''}
+                                onChange={(e) =>
+                                  onUpdatePhotoInventoryItem(item.id, { notes: e.target.value })
+                                }
+                                placeholder="Add your notes for this part…"
+                                className="w-full px-2 py-1 bg-[#0B0D11] border border-[#232936] text-[11px] text-[#E2E8F0] placeholder-[#525D70] focus:outline-none focus:border-[#FACC15] resize-y"
+                              />
+                            </label>
                           </div>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onRemovePhotoInventoryItem(item.id);
-                            }}
-                            className="p-1 text-[#64748B] hover:text-rose-400 cursor-pointer shrink-0"
-                            title="Remove from inventory"
-                            aria-label={`Remove ${item.customName} from inventory`}
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
                         </div>
                       );
                     })
@@ -893,27 +1153,43 @@ export const CircuitBuilder: React.FC<CircuitBuilderProps> = ({
                   </button>
                   {expandedCats['Diagnostic Equipment'] && (
                     <div className="px-2 pb-2 space-y-1">
-                      {DIAGNOSTIC_TOOLS.map((tool) => (
-                        <button
-                          key={tool.id}
-                          onClick={() => {
-                            if (tool.id === 'dmm') {
-                              setDmm((p) => ({ ...p, open: true, mode: 'DC_V' }));
-                            } else if (tool.id === 'continuity') {
-                              setDmm((p) => ({ ...p, open: true, mode: 'CONTINUITY' }));
-                            } else if (tool.id === 'scope') {
-                              setBottomExpanded(true);
-                              setBottomTab('oscilloscope');
-                            } else if (tool.id === 'logic') {
-                              setLogicProbeActive((v) => !v);
-                            }
-                          }}
-                          className="w-full text-left px-2.5 py-2 bg-[#161920] hover:bg-[#1E232E] border border-[#232833] hover:border-[#FACC15]/50 transition-colors cursor-pointer"
-                        >
-                          <div className="text-xs font-medium text-[#E2E8F0]">{tool.name}</div>
-                          <div className="text-[10px] text-[#64748B] mt-0.5">{tool.desc}</div>
-                        </button>
-                      ))}
+                      {DIAGNOSTIC_TOOLS.map((tool) => {
+                        const isProTool =
+                          (tool.id === 'scope' && !canUseScope) ||
+                          (tool.id === 'logic' && !canUseLogicProbe);
+                        return (
+                          <button
+                            key={tool.id}
+                            onClick={() => {
+                              if (tool.id === 'dmm') {
+                                setDmm((p) => ({ ...p, open: true, mode: 'DC_V' }));
+                              } else if (tool.id === 'continuity') {
+                                setDmm((p) => ({ ...p, open: true, mode: 'CONTINUITY' }));
+                              } else if (tool.id === 'scope') {
+                                setBottomExpanded(true);
+                                setBottomTab('oscilloscope');
+                              } else if (tool.id === 'logic') {
+                                if (!canUseLogicProbe) {
+                                  setLogicProbeNoticeOpen(true);
+                                } else {
+                                  setLogicProbeActive((v) => !v);
+                                }
+                              }
+                            }}
+                            className="w-full text-left px-2.5 py-2 bg-[#161920] hover:bg-[#1E232E] border border-[#232833] hover:border-[#FACC15]/50 transition-colors cursor-pointer"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-medium text-[#E2E8F0]">{tool.name}</span>
+                              {isProTool && (
+                                <span className="flex items-center gap-0.5 font-mono text-[10px] text-[#94A3B8]">
+                                  <Lock className="w-2.5 h-2.5" /> Pro
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] text-[#64748B] mt-0.5">{tool.desc}</div>
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -1097,14 +1373,25 @@ export const CircuitBuilder: React.FC<CircuitBuilderProps> = ({
               </button>
 
               <button
-                onClick={() => setLogicProbeActive((v) => !v)}
+                onClick={() => {
+                  if (!canUseLogicProbe) {
+                    setLogicProbeNoticeOpen((v) => !v);
+                  } else {
+                    setLogicProbeNoticeOpen(false);
+                    setLogicProbeActive((v) => !v);
+                  }
+                }}
                 className={`flex items-center gap-1.5 px-2.5 py-1 text-[11px] border cursor-pointer whitespace-nowrap ${
-                  logicProbeActive
+                  logicProbeActive && canUseLogicProbe
                     ? 'border-[#38BDF8] text-[#38BDF8] bg-[#1C2029]'
                     : 'border-[#2B3240] text-[#CBD5E1] hover:border-[#4B5568]'
                 }`}
               >
-                <Activity className="w-3.5 h-3.5" />
+                {canUseLogicProbe ? (
+                  <Activity className="w-3.5 h-3.5" />
+                ) : (
+                  <Lock className="w-3 h-3 text-[#94A3B8]" />
+                )}
                 Logic Probe
               </button>
 
@@ -1149,6 +1436,26 @@ export const CircuitBuilder: React.FC<CircuitBuilderProps> = ({
               )}
             </div>
           </div>
+
+          {/* Contextual inline Logic Probe notice (ONLY when explicitly clicked while locked) */}
+          {logicProbeNoticeOpen && !canUseLogicProbe && (
+            <div className="px-3 py-2 bg-[#0F1218] border-b border-[#262B35] flex items-center gap-2">
+              <div className="flex-1 min-w-0">
+                <FeatureGateBanner
+                  resolution={logicAccess}
+                  onOpenMarketplace={onOpenMarketplace}
+                  compact
+                />
+              </div>
+              <button
+                onClick={() => setLogicProbeNoticeOpen(false)}
+                className="p-1 text-[#64748B] hover:text-white cursor-pointer shrink-0"
+                aria-label="Dismiss notice"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
 
           {/* Interactive SVG Workbench Canvas */}
           <div
@@ -1524,8 +1831,8 @@ export const CircuitBuilder: React.FC<CircuitBuilderProps> = ({
                               }
                               strokeWidth={1.6}
                             />
-                            {/* Logic Probe readout ONLY when active & after START TEST */}
-                            {logicProbeActive && simResult && pinV !== undefined && (
+                            {/* Logic Probe readout ONLY when active, unlocked & after START TEST */}
+                            {logicProbeActive && canUseLogicProbe && simResult && pinV !== undefined && (
                               <text
                                 x={pin.dx + 8}
                                 y={pin.dy - 6}
@@ -1836,7 +2143,11 @@ export const CircuitBuilder: React.FC<CircuitBuilderProps> = ({
 
         {/* Bottom Tab Content */}
         {bottomExpanded && (
-          <div className="h-48 overflow-y-auto">
+          <div
+            className={`overflow-y-auto ${
+              bottomTab === 'oscilloscope' && !canUseScope ? 'h-64' : 'h-48'
+            }`}
+          >
             {bottomTab === 'report' && (
               <div className="p-4 text-xs">
                 {!simResult ? (
@@ -2002,7 +2313,18 @@ export const CircuitBuilder: React.FC<CircuitBuilderProps> = ({
             )}
 
             {bottomTab === 'oscilloscope' && (
-              <OscilloscopeView waveforms={simResult?.waveforms ?? []} />
+              canUseScope ? (
+                <OscilloscopeView waveforms={simResult?.waveforms ?? []} />
+              ) : (
+                <div className="p-3 space-y-2.5">
+                  <FeatureGateBanner
+                    resolution={scopeAccess}
+                    onOpenMarketplace={onOpenMarketplace}
+                    compact
+                  />
+                  <OscilloscopeView waveforms={PREVIEW_OSCILLOSCOPE_WAVEFORMS} />
+                </div>
+              )
             )}
 
             {bottomTab === 'history' && (
@@ -2082,13 +2404,151 @@ export const CircuitBuilder: React.FC<CircuitBuilderProps> = ({
         />
       )}
 
-      {/* Camera / Photo Upload Modal for Photo-Only Inventory */}
+      {/* Camera / Step-by-Step Photo Wizard Modal */}
       {pickerOpen && (
         <PhotoInventoryModal
-          onAddPhotoItem={onAddPhotoInventoryItem}
+          onAddPhotoItem={(item) => {
+            onAddPhotoInventoryItem(item);
+            setExpandedInventoryIds((prev) => ({ ...prev, [item.id]: true }));
+          }}
           onClose={() => setPickerOpen(false)}
+          supplierRegion={settings.preferredSupplierRegion}
         />
       )}
+
+      {/* Full Labeled Photo Lightbox when clicking an inventory thumbnail */}
+      {lightboxItemId &&
+        (() => {
+          const item = photoInventory.find((p) => p.id === lightboxItemId);
+          if (!item) return null;
+          const spots = item.labeledSpots ?? [];
+          const selectedSpot =
+            spots.find((s) => s.id === activeInventorySpots[item.id]) ?? spots[0] ?? null;
+          const buyQuery =
+            item.replacementSearchQuery ||
+            (item.partNumber && item.partNumber !== 'Unverified'
+              ? item.partNumber
+              : item.customName);
+          const suppliers = buildSupplierReferences(
+            buyQuery,
+            item.manufacturer,
+            item.customName,
+            settings.preferredSupplierRegion
+          );
+          return (
+            <div
+              className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+              onClick={() => setLightboxItemId(null)}
+            >
+              <div
+                className="w-full max-w-2xl max-h-[90vh] bg-[#121419] border border-[#2D3340] shadow-2xl flex flex-col overflow-hidden"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="px-4 py-3 bg-[#161920] border-b border-[#262B35] flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-semibold text-white">{item.customName}</div>
+                    <div className="text-[11px] font-mono text-[#94A3B8]">
+                      {item.itemKind === 'pcb' ? 'PCB Board' : 'Single Part'} · {item.partNumber} ·{' '}
+                      {item.confidence}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setLightboxItemId(null)}
+                    className="p-1 text-[#94A3B8] hover:text-white cursor-pointer"
+                    aria-label="Close labeled photo preview"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                  <div className="relative bg-black border border-[#262B35] aspect-[4/3] overflow-hidden">
+                    <img
+                      src={item.photoDataUrl}
+                      alt={item.customName}
+                      className="w-full h-full object-contain"
+                    />
+                    {spots.map((spot, idx) => {
+                      const active = selectedSpot?.id === spot.id;
+                      return (
+                        <button
+                          key={spot.id}
+                          type="button"
+                          onClick={() =>
+                            setActiveInventorySpots((prev) => ({ ...prev, [item.id]: spot.id }))
+                          }
+                          style={{ left: `${spot.x}%`, top: `${spot.y}%` }}
+                          className={`absolute -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full border-2 font-mono text-[10px] font-bold flex items-center justify-center cursor-pointer ${
+                            spot.knownByUser
+                              ? 'bg-emerald-500 border-white text-[#0B0C0E]'
+                              : 'bg-[#FACC15] border-[#0B0C0E] text-[#0B0C0E]'
+                          } ${active ? 'scale-125 ring-2 ring-white z-10' : ''}`}
+                        >
+                          {idx + 1}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {selectedSpot && (
+                    <div className="p-3 bg-[#0D0F13] border border-[#262B35] space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-white">{selectedSpot.label}</span>
+                        <span
+                          className={`text-[10px] font-mono ${
+                            selectedSpot.knownByUser ? 'text-emerald-400' : 'text-[#FACC15]'
+                          }`}
+                        >
+                          {selectedSpot.knownByUser ? 'You already knew this' : 'Newly explained'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#CBD5E1] leading-relaxed">{selectedSpot.role}</p>
+                    </div>
+                  )}
+
+                  {(item.knownFeedback || item.unknownExplanation || item.summary) && (
+                    <div className="space-y-2 text-xs">
+                      {item.knownFeedback && (
+                        <div className="p-2.5 bg-emerald-500/10 border border-emerald-500/30 text-[#E2E8F0]">
+                          <span className="font-mono text-[10px] text-emerald-300 block mb-0.5">
+                            What You Recognized
+                          </span>
+                          {item.knownFeedback}
+                        </div>
+                      )}
+                      <div className="p-2.5 bg-[#0D0F13] border border-[#262B35] text-[#E2E8F0]">
+                        <span className="font-mono text-[10px] text-[#FACC15] block mb-0.5">
+                          Explanation
+                        </span>
+                        {item.unknownExplanation || item.summary}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-semibold text-white">
+                      Buy Replacement Parts ({settings.preferredSupplierRegion})
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {suppliers.map((sup) => (
+                        <a
+                          key={sup.supplierName}
+                          href={sup.searchUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#171B24] border border-[#323948] hover:border-[#FACC15] text-xs text-[#E2E8F0] hover:text-[#FACC15]"
+                        >
+                          {sup.supplierName}
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
     </div>
   );
 };

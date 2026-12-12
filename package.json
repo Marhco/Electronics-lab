@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx src/engine/circuitSimulator.test.ts"
+    "test": "tsx src/engine/circuitSimulator.test.ts && tsx src/entitlements/entitlementResolver.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.8.0",

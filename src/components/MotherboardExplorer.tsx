@@ -14,6 +14,7 @@ import {
   AlertTriangle,
   Info,
   CheckCircle2,
+  Lock,
 } from 'lucide-react';
 import { MOTHERBOARDS } from '../data/motherboards';
 import { getComponentDef } from '../data/componentCatalog';
@@ -22,10 +23,13 @@ import {
   BoardTraceNet,
   ComponentDefinition,
   IdentificationConfidence,
+  ModuleId,
   UploadedBoardAnnotation,
   UploadedBoardPhoto,
 } from '../types/electronics';
 import { HoverCardData, HoverIdCard } from './HoverIdCard';
+import { useEntitlements } from '../entitlements/EntitlementContext';
+import { FeatureGateBanner } from './FeatureGateBanner';
 
 interface MotherboardExplorerProps {
   uploadedPhotos: UploadedBoardPhoto[];
@@ -35,6 +39,7 @@ interface MotherboardExplorerProps {
     tab?: 'overview' | 'pinout' | 'operation' | 'testing' | 'purchasing'
   ) => void;
   onAskAi: (prompt: string) => void;
+  onOpenMarketplace: (highlightModule?: ModuleId) => void;
 }
 
 const CONFIDENCE_STYLE: Record<IdentificationConfidence, { border: string; bg: string; label: string }> = {
@@ -139,7 +144,14 @@ export const MotherboardExplorer: React.FC<MotherboardExplorerProps> = ({
   setUploadedPhotos,
   onInspectComponentDetail,
   onAskAi,
+  onOpenMarketplace,
 }) => {
+  const { checkFeature } = useEntitlements();
+  const boardAiAccess = checkFeature('pro.board_ai_analyzer');
+  const schematicImportAccess = checkFeature('pro.schematic_import');
+  const canRunBoardAi = boardAiAccess.access === 'full';
+  const canImportSchematics = schematicImportAccess.access === 'full';
+
   const [subMode, setSubMode] = useState<'explore' | 'upload' | 'import'>('explore');
 
   // === EXPLORE MODE STATE ===
@@ -280,7 +292,7 @@ export const MotherboardExplorer: React.FC<MotherboardExplorerProps> = ({
 
   // Call real server-side Gemini 4 Hydrogen Vision API to analyze board photo
   const handleAnalyzePhoto = async () => {
-    if (!activePhoto) return;
+    if (!activePhoto || !canRunBoardAi) return;
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 35000);
     setAnalyzingPhoto(true);
@@ -452,6 +464,7 @@ export const MotherboardExplorer: React.FC<MotherboardExplorerProps> = ({
 
   // Technical Documentation / KiCad / Boardview Importer (transparent about supported vs unsupported formats!)
   const handleFileImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!canImportSchematics) return;
     const file = e.target.files?.[0];
     if (!file) return;
     const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
@@ -1087,7 +1100,13 @@ export const MotherboardExplorer: React.FC<MotherboardExplorerProps> = ({
           </aside>
 
           {/* Center Annotated Photo Stage */}
-          <div className="flex-1 flex flex-col min-w-0 bg-[#0B0C0E] p-4 overflow-auto">
+          <div className="flex-1 flex flex-col min-w-0 bg-[#0B0C0E] p-4 overflow-auto space-y-3">
+            {!canRunBoardAi && (
+              <FeatureGateBanner
+                resolution={boardAiAccess}
+                onOpenMarketplace={onOpenMarketplace}
+              />
+            )}
             {!activePhoto ? (
               <div className="flex-1 flex flex-col items-center justify-center border border-dashed border-[#2C3340] bg-[#101217] p-8 text-center">
                 <Upload className="w-8 h-8 text-[#64748B] mb-3" />
@@ -1095,7 +1114,7 @@ export const MotherboardExplorer: React.FC<MotherboardExplorerProps> = ({
                   Upload a high-resolution circuit board photograph
                 </h3>
                 <p className="text-xs text-[#94A3B8] max-w-md mt-1.5 leading-relaxed">
-                  Supported workflows: identify visible ICs, read printed package markings, locate silkscreen designators, create interactive component overlays, and manually refine or add boxes.
+                  Supported workflows: view and manually annotate your board photographs anytime; unlock Engineering Pro for automated AI component region detection.
                 </p>
               </div>
             ) : (
@@ -1109,14 +1128,24 @@ export const MotherboardExplorer: React.FC<MotherboardExplorerProps> = ({
                       placeholder="Optional context (e.g., Dell XPS 13 board, 19V rail dead)…"
                       className="flex-1 px-2.5 py-1.5 bg-[#0B0C0E] border border-[#2C3340] text-xs text-white placeholder-[#64748B]"
                     />
-                    <button
-                      onClick={handleAnalyzePhoto}
-                      disabled={analyzingPhoto}
-                      className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#FACC15] hover:bg-[#FDE047] disabled:opacity-50 text-[#0B0C0E] text-xs font-semibold cursor-pointer whitespace-nowrap"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      {analyzingPhoto ? 'Analyzing PCB…' : 'Analyze with AI'}
-                    </button>
+                    {canRunBoardAi ? (
+                      <button
+                        onClick={handleAnalyzePhoto}
+                        disabled={analyzingPhoto}
+                        className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#FACC15] hover:bg-[#FDE047] disabled:opacity-50 text-[#0B0C0E] text-xs font-semibold cursor-pointer whitespace-nowrap"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        {analyzingPhoto ? 'Analyzing PCB…' : 'Analyze with AI'}
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => onOpenMarketplace('engineering_pro')}
+                        className="flex items-center gap-1.5 px-3.5 py-1.5 border border-[#384152] text-[#CBD5E1] hover:border-[#FACC15] hover:text-[#FACC15] text-xs font-medium cursor-pointer whitespace-nowrap"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        AI Board Scan (Pro)
+                      </button>
+                    )}
                   </div>
                   <button
                     onClick={() => setDrawingBox((d) => !d)}
@@ -1331,16 +1360,41 @@ export const MotherboardExplorer: React.FC<MotherboardExplorerProps> = ({
             </p>
           </div>
 
-          <label className="flex flex-col items-center justify-center p-8 border border-dashed border-[#384152] hover:border-[#FACC15] bg-[#12151C] cursor-pointer transition-colors">
-            <Layers className="w-7 h-7 text-[#FACC15] mb-2" />
-            <span className="text-sm font-medium text-white">
-              Select KiCad (.kicad_sch, .kicad_pcb), Netlist (.net), Boardview (.json), or PDF Reference
-            </span>
-            <span className="text-[11px] text-[#64748B] mt-1">
-              Click to choose a local technical documentation file
-            </span>
-            <input type="file" onChange={handleFileImport} className="hidden" />
-          </label>
+          {!canImportSchematics && (
+            <FeatureGateBanner
+              resolution={schematicImportAccess}
+              onOpenMarketplace={onOpenMarketplace}
+            />
+          )}
+
+          {canImportSchematics ? (
+            <label className="flex flex-col items-center justify-center p-8 border border-dashed border-[#384152] hover:border-[#FACC15] bg-[#12151C] cursor-pointer transition-colors">
+              <Layers className="w-7 h-7 text-[#FACC15] mb-2" />
+              <span className="text-sm font-medium text-white">
+                Select KiCad (.kicad_sch, .kicad_pcb), Netlist (.net), Boardview (.json), or PDF Reference
+              </span>
+              <span className="text-[11px] text-[#64748B] mt-1">
+                Click to choose a local technical documentation file
+              </span>
+              <input type="file" onChange={handleFileImport} className="hidden" />
+            </label>
+          ) : (
+            <div className="p-6 border border-[#262B35] bg-[#12151C] space-y-3">
+              <div className="flex items-center gap-2 text-sm font-medium text-white">
+                <Lock className="w-4 h-4 text-[#FACC15]" />
+                Supported Engineering Pro Import Formats (Preview)
+              </div>
+              <p className="text-[#94A3B8] leading-relaxed">
+                With Engineering Pro unlocked, upload open <span className="font-mono text-white">.kicad_sch</span>, <span className="font-mono text-white">.kicad_pcb</span>, <span className="font-mono text-white">.net</span>, or <span className="font-mono text-white">.json</span> boardview documents to automatically extract reference designators and electrical nets.
+              </p>
+              <button
+                onClick={() => onOpenMarketplace('engineering_pro')}
+                className="px-4 py-2 bg-[#FACC15] hover:bg-[#FDE047] text-[#0B0C0E] font-semibold cursor-pointer"
+              >
+                Explore Engineering Pro in Add-Ons
+              </button>
+            </div>
+          )}
 
           {importedDoc && (
             <div

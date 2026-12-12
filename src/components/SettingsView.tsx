@@ -1,6 +1,21 @@
 import React from 'react';
-import { Compass, RotateCcw } from 'lucide-react';
-import { AppSettings } from '../types/electronics';
+import {
+  Compass,
+  RotateCcw,
+  ShieldCheck,
+  Sliders,
+  Sparkles,
+  Store,
+} from 'lucide-react';
+import {
+  AppSettings,
+  EntitlementTesterPreset,
+  FeatureKey,
+  ModuleId,
+} from '../types/electronics';
+import { DEFAULT_FEATURE_POLICY } from '../entitlements/entitlementConfig';
+import { useEntitlements } from '../entitlements/EntitlementContext';
+import { getEffectiveFeatureTier } from '../entitlements/entitlementResolver';
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -8,7 +23,28 @@ interface SettingsViewProps {
   aiConfigured: boolean | null;
   onReplayTutorial: () => void;
   onResetFreshStart: () => void;
+  onOpenMarketplace: (highlightModule?: ModuleId) => void;
 }
+
+const TESTER_PRESETS: {
+  id: EntitlementTesterPreset;
+  label: string;
+  note: string;
+}[] = [
+  { id: 'free', label: 'Free Core Only', note: 'All paid modules in Preview mode' },
+  { id: 'repair_one_time', label: 'Repair Lab (One-Time)', note: 'Unlocks Repair Lab only' },
+  { id: 'mechanical_one_time', label: 'Mechanical Lab (One-Time)', note: 'Unlocks Mechanical Lab only' },
+  { id: 'pro_one_time', label: 'Engineering Pro (One-Time)', note: 'Unlocks Pro tools only' },
+  { id: 'all_access_active', label: 'All Access (Active)', note: 'Unlocks every module' },
+  { id: 'trial_7d', label: '7-Day Free Trial', note: 'Temporary All Access trial' },
+  { id: 'promo_active', label: 'Promotional Access', note: '30-day promo grant' },
+  { id: 'educational_active', label: 'Educational Licence', note: 'School/STEM All Access seat' },
+  {
+    id: 'expired_subscription',
+    label: 'Expired Subscription',
+    note: 'Verifies paid tools lock while projects stay 100% accessible',
+  },
+];
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
@@ -16,14 +52,45 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   aiConfigured,
   onReplayTutorial,
   onResetFreshStart,
+  onOpenMarketplace,
 }) => {
+  const {
+    grants,
+    activeGrants,
+    expiredGrants,
+    policyOverrides,
+    hasAllAccess,
+    hasExpiredOnly,
+    applyTesterPreset,
+    setFeatureTierOverride,
+    resetPolicyOverrides,
+  } = useEntitlements();
+
+  const isPresetSelected = (presetId: EntitlementTesterPreset): boolean => {
+    if (presetId === 'free') return grants.length === 0;
+    const expectedGrantIdMap: Record<Exclude<EntitlementTesterPreset, 'free'>, string> = {
+      repair_one_time: 'sim_repair_one_time',
+      mechanical_one_time: 'sim_mechanical_one_time',
+      pro_one_time: 'sim_pro_one_time',
+      all_access_active: 'sim_all_access',
+      trial_7d: 'sim_trial_7d',
+      promo_active: 'sim_promo',
+      educational_active: 'sim_edu',
+      expired_subscription: 'sim_expired_sub',
+    };
+    return grants.length === 1 && grants[0].id === expectedGrantIdMap[presetId];
+  };
+
+  const featureRules = Object.values(DEFAULT_FEATURE_POLICY);
+  const overrideCount = Object.keys(policyOverrides).length;
+
   return (
     <div className="flex-1 overflow-y-auto bg-[#0B0C0E] p-6">
-      <div className="max-w-3xl mx-auto space-y-6 text-xs">
+      <div className="max-w-4xl mx-auto space-y-6 text-xs">
         <div className="pb-4 border-b border-[#262B35]">
           <h1 className="text-xl font-semibold text-white">Workbench Settings</h1>
           <p className="text-[#94A3B8] mt-1">
-            Configure CAD workspace snapping, default schematic presentation, and regional component distributor preferences.
+            Configure CAD workspace snapping, regional pricing &amp; supplier links, and test add-on entitlement states or configurable feature boundaries.
           </p>
         </div>
 
@@ -60,6 +127,166 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </button>
           </div>
         </div>
+
+        {/* ENTITLEMENT TESTER (Simulate All Access States Safely) */}
+        <section className="bg-[#121419] border border-[#262B35] p-4 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[#232833]">
+            <div>
+              <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                <Sliders className="w-4 h-4 text-[#FACC15]" />
+                Add-On Entitlement Tester
+              </div>
+              <p className="text-[#94A3B8] mt-1 leading-relaxed">
+                Simulate any licence or subscription state locally before connecting a live payment provider. Switching presets never modifies or deletes your saved projects or photographed parts.
+              </p>
+            </div>
+            <button
+              onClick={() => onOpenMarketplace()}
+              className="flex items-center gap-1.5 px-3 py-1.5 border border-[#384152] hover:border-[#FACC15] text-[#E2E8F0] hover:text-[#FACC15] cursor-pointer whitespace-nowrap"
+            >
+              <Store className="w-3.5 h-3.5" />
+              Open Add-On Marketplace
+            </button>
+          </div>
+
+          <div className="p-3 bg-[#0D1016] border border-[#232833] flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
+            <span className="text-[#94A3B8]">
+              Active State:{' '}
+              <strong className={hasExpiredOnly ? 'text-amber-300' : 'text-[#FACC15]'}>
+                {hasAllAccess
+                  ? 'ALL ACCESS ACTIVE'
+                  : activeGrants.length > 0
+                  ? activeGrants.map((g) => g.label).join(' + ')
+                  : hasExpiredOnly
+                  ? 'EXPIRED PLAN (FILES PRESERVED)'
+                  : 'FREE CORE ONLY'}
+              </strong>
+            </span>
+            <span className="text-[#64748B]">
+              {activeGrants.length} active · {expiredGrants.length} expired
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {TESTER_PRESETS.map((preset) => {
+              const selected = isPresetSelected(preset.id);
+              return (
+                <button
+                  key={preset.id}
+                  onClick={() => applyTesterPreset(preset.id)}
+                  className={`text-left p-3 border transition-colors cursor-pointer ${
+                    selected
+                      ? 'border-[#FACC15] bg-[#1B1F29]'
+                      : 'border-[#262B35] bg-[#15181F] hover:border-[#FACC15]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-white">{preset.label}</span>
+                    {selected && (
+                      <span className="font-mono text-[10px] text-[#FACC15]">ACTIVE</span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-[#94A3B8] mt-0.5 leading-snug">
+                    {preset.note}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-start gap-2 text-[11px] text-[#94A3B8] pt-1">
+            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+            <span>
+              Try <strong className="text-white">Expired Subscription</strong> above and visit <strong className="text-white">My Projects</strong> to confirm your circuits, notes, photos, and JSON backups stay completely accessible.
+            </span>
+          </div>
+        </section>
+
+        {/* CONFIGURABLE FREE VS. PAID FEATURE BOUNDARIES */}
+        <section className="bg-[#121419] border border-[#262B35] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#232833]">
+            <div>
+              <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                <Sparkles className="w-4 h-4 text-[#FACC15]" />
+                Configurable Feature Boundaries
+              </div>
+              <p className="text-[#94A3B8] mt-1">
+                Free-versus-paid boundaries are driven by one central policy registry so pricing tiers can evolve without rewriting app code.
+              </p>
+            </div>
+            {overrideCount > 0 && (
+              <button
+                onClick={resetPolicyOverrides}
+                className="px-3 py-1.5 border border-[#384152] hover:border-[#FACC15] text-[#CBD5E1] cursor-pointer whitespace-nowrap"
+              >
+                Reset {overrideCount} Override{overrideCount === 1 ? '' : 's'}
+              </button>
+            )}
+          </div>
+
+          <div className="divide-y divide-[#232833] border border-[#232833]">
+            {featureRules.map((rule) => {
+              const effTier = getEffectiveFeatureTier(rule.key, policyOverrides);
+              const isOverridden = policyOverrides[rule.key] !== undefined;
+              return (
+                <div
+                  key={rule.key}
+                  className="p-3 bg-[#0E1117] flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-white">{rule.label}</span>
+                      <span className="font-mono text-[10px] text-[#64748B]">{rule.key}</span>
+                    </div>
+                    <div className="text-[11px] text-[#94A3B8] mt-0.5">{rule.description}</div>
+                  </div>
+
+                  {rule.immutableFree ? (
+                    <span className="font-mono text-[11px] text-emerald-400 shrink-0">
+                      ALWAYS FREE CORE
+                    </span>
+                  ) : (
+                    <div className="flex items-center gap-1 shrink-0 font-mono text-[11px]">
+                      <button
+                        onClick={() =>
+                          setFeatureTierOverride(
+                            rule.key as FeatureKey,
+                            rule.tier === 'free' ? null : 'free'
+                          )
+                        }
+                        className={`px-2.5 py-1 border cursor-pointer ${
+                          effTier === 'free'
+                            ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300 font-semibold'
+                            : 'bg-[#15181F] border-[#2C3340] text-[#94A3B8] hover:text-white'
+                        }`}
+                      >
+                        FREE
+                      </button>
+                      <button
+                        onClick={() =>
+                          setFeatureTierOverride(
+                            rule.key as FeatureKey,
+                            rule.tier === 'paid' ? null : 'paid'
+                          )
+                        }
+                        className={`px-2.5 py-1 border cursor-pointer ${
+                          effTier === 'paid'
+                            ? 'bg-[#FACC15] border-[#FACC15] text-[#0B0C0E] font-semibold'
+                            : 'bg-[#15181F] border-[#2C3340] text-[#94A3B8] hover:text-white'
+                        }`}
+                      >
+                        PAID
+                      </button>
+                      {isOverridden && (
+                        <span className="text-[10px] text-[#FACC15] ml-1">custom</span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
 
         {/* Workspace Settings */}
         <div className="bg-[#121419] border border-[#262B35] divide-y divide-[#232833]">
@@ -135,8 +362,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <div className="p-4 flex items-center justify-between gap-4">
             <div>
-              <div className="font-medium text-white">Preferred Supplier Region &amp; Currency</div>
-              <div className="text-[#94A3B8] mt-0.5">Prioritize verified distributor search links (DigiKey, Mouser, Newark, Arrow, RS).</div>
+              <div className="font-medium text-white">Preferred Supplier Region &amp; Marketplace Currency</div>
+              <div className="text-[#94A3B8] mt-0.5">Syncs verified distributor search links and Add-On Marketplace pricing currency.</div>
             </div>
             <select
               value={settings.preferredSupplierRegion}
@@ -160,21 +387,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="font-semibold text-white">Engine Capabilities &amp; Transparent Boundaries</div>
           <ul className="space-y-1.5 text-[#CBD5E1] leading-relaxed">
             <li>
-              <strong className="text-[#FACC15]">Deterministic Electrical Solver:</strong> DC circuits, series/parallel resistors, nonlinear diodes/LEDs, fuses, relays, motors, potentiometers, and DMM resistance/continuity are solved numerically via Modified Nodal Analysis (MNA) — never guessed by an AI model.
+              <strong className="text-[#FACC15]">Deterministic Electrical &amp; Mechanical Solvers:</strong> DC circuits, series/parallel resistors, diodes/LEDs, fuses, relays, motors, gears, servos, and enclosures are calculated deterministically — never guessed by an AI model.
             </li>
             <li>
               <strong className="text-[#FACC15]">Delayed-Feedback Rule:</strong> No correctness warnings, error badges, or wiring nudges appear until you press <span className="font-mono text-white">START TEST</span>.
             </li>
             <li>
-              <strong className="text-[#FACC15]">AI Electronics Assistant &amp; Board Vision:</strong>{' '}
+              <strong className="text-[#FACC15]">AI Electronics Assistant &amp; Vision:</strong>{' '}
               {aiConfigured === null
                 ? 'Checking server integration…'
                 : aiConfigured
-                ? 'Server-side Gemini integration active for contextual Q&A and uploaded PCB photograph analysis.'
-                : 'Server-side AI integration is currently unconfigured; deterministic simulation, encyclopedia, motherboards, and repair lab remain fully operational.'}
+                ? 'Server-side Gemini integration active for contextual Q&A, photo part identification, and PCB photo analysis.'
+                : 'Server-side AI integration is currently unconfigured; deterministic simulation, encyclopedia, motherboards, mechanical lab, and repair lab remain operational.'}
             </li>
             <li>
-              <strong className="text-[#FACC15]">Persistence:</strong> Projects save automatically to local browser storage (`localStorage`) with portable JSON, CSV BOM, and SVG export.
+              <strong className="text-[#FACC15]">Data Ownership &amp; Persistence:</strong> Projects and photo inventory save locally in isolated browser storage independent of paid add-on licences, with always-free portable JSON backup.
             </li>
           </ul>
         </div>

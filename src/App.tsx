@@ -11,18 +11,22 @@ import {
   ComponentDefinition,
   ElectronicsProject,
   LearningChallenge,
+  ModuleId,
   PhotoInventoryItem,
   PlacedComponent,
   TestHistoryEntry,
   UploadedBoardPhoto,
   WireConnection,
 } from './types/electronics';
+import { EntitlementProvider } from './entitlements/EntitlementContext';
 import { CircuitBuilder } from './components/CircuitBuilder';
+import { MechanicalLab } from './components/MechanicalLab';
 import { MotherboardExplorer } from './components/MotherboardExplorer';
 import { RepairLaboratory } from './components/RepairLaboratory';
 import { ComponentEncyclopedia } from './components/ComponentEncyclopedia';
 import { LearningCentre } from './components/LearningCentre';
 import { ProjectsManager } from './components/ProjectsManager';
+import { AddOnMarketplace } from './components/AddOnMarketplace';
 import { SettingsView } from './components/SettingsView';
 import { ComponentDetailModal } from './components/ComponentDetailModal';
 import { AiAssistantDrawer } from './components/AiAssistantDrawer';
@@ -109,16 +113,20 @@ function loadSavedSettings(): AppSettings {
 
 const NAV_ITEMS: { id: AppTab; label: string }[] = [
   { id: 'circuit-builder', label: 'Circuit Builder' },
-  { id: 'motherboard-explorer', label: 'Motherboard Explorer' },
-  { id: 'repair-lab', label: 'Repair Laboratory' },
+  { id: 'mechanical-lab', label: 'Mechanical Lab' },
+  { id: 'motherboard-explorer', label: 'Motherboards' },
+  { id: 'repair-lab', label: 'Repair Lab' },
   { id: 'encyclopedia', label: 'Encyclopedia' },
-  { id: 'learning-centre', label: 'Learning Centre' },
+  { id: 'learning-centre', label: 'Learning' },
   { id: 'projects', label: 'My Projects' },
+  { id: 'marketplace', label: 'Add-Ons' },
   { id: 'settings', label: 'Settings' },
 ];
 
-export default function App() {
+function ElectronicsLabShell() {
   const [activeTab, setActiveTab] = useState<AppTab>('circuit-builder');
+  const [marketplaceHighlight, setMarketplaceHighlight] = useState<ModuleId | null>(null);
+  const [builderFocusTab, setBuilderFocusTab] = useState<'report' | 'oscilloscope' | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [projects, setProjects] = useState<ElectronicsProject[]>(loadSavedProjects);
   const [activeProjectId, setActiveProjectId] = useState<string>(() => {
@@ -196,6 +204,15 @@ export default function App() {
   const handleAddPhotoInventoryItem = useCallback((item: PhotoInventoryItem) => {
     setPhotoInventory((prev) => [item, ...prev]);
   }, []);
+
+  const handleUpdatePhotoInventoryItem = useCallback(
+    (id: string, patch: Partial<PhotoInventoryItem>) => {
+      setPhotoInventory((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
+      );
+    },
+    []
+  );
 
   const handleRemovePhotoInventoryItem = useCallback((id: string) => {
     setPhotoInventory((prev) => prev.filter((item) => item.id !== id));
@@ -369,6 +386,30 @@ export default function App() {
     setAiOpen(true);
   };
 
+  const handleOpenMarketplace = useCallback((highlightModule?: ModuleId) => {
+    setMarketplaceHighlight(highlightModule ?? null);
+    setActiveTab('marketplace');
+  }, []);
+
+  const handleAppendSpecToActiveProjectNotes = useCallback(
+    (specBlock: string) => {
+      setProjects((prev) =>
+        prev.map((p) => {
+          if (p.id !== activeProject.id) return p;
+          const nextNotes = p.notes.trim()
+            ? `${p.notes.trim()}\n\n${specBlock}`
+            : specBlock;
+          return {
+            ...p,
+            notes: nextNotes,
+            updatedAt: new Date().toLocaleString(),
+          };
+        })
+      );
+    },
+    [activeProject.id]
+  );
+
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#0B0C0E] text-[#E6E8EC]">
       {/* TOP NAVIGATION BAR */}
@@ -472,12 +513,24 @@ export default function App() {
             onAskAi={handleAskAi}
             photoInventory={photoInventory}
             onAddPhotoInventoryItem={handleAddPhotoInventoryItem}
+            onUpdatePhotoInventoryItem={handleUpdatePhotoInventoryItem}
             onRemovePhotoInventoryItem={handleRemovePhotoInventoryItem}
             onClearPhotoInventory={handleClearPhotoInventory}
             tutorialStep={tutorialStep}
             onSetTutorialStep={setTutorialStep}
             onStartTutorial={handleStartTutorial}
             onDismissTutorial={handleDismissTutorial}
+            onOpenMarketplace={handleOpenMarketplace}
+            requestedBottomTab={builderFocusTab}
+            onConsumeRequestedBottomTab={() => setBuilderFocusTab(null)}
+          />
+        )}
+
+        {activeTab === 'mechanical-lab' && (
+          <MechanicalLab
+            activeProjectName={activeProject.name}
+            onAppendSpecToProjectNotes={handleAppendSpecToActiveProjectNotes}
+            onOpenMarketplace={handleOpenMarketplace}
           />
         )}
 
@@ -489,6 +542,7 @@ export default function App() {
               setDetailModal({ def, tab })
             }
             onAskAi={handleAskAi}
+            onOpenMarketplace={handleOpenMarketplace}
           />
         )}
 
@@ -498,6 +552,7 @@ export default function App() {
               setDetailModal({ def, tab })
             }
             onAskAi={handleAskAi}
+            onOpenMarketplace={handleOpenMarketplace}
           />
         )}
 
@@ -513,6 +568,7 @@ export default function App() {
           <LearningCentre
             onStartChallenge={handleStartChallenge}
             onGoToRepairLab={() => setActiveTab('repair-lab')}
+            onOpenMarketplace={handleOpenMarketplace}
           />
         )}
 
@@ -587,6 +643,21 @@ export default function App() {
               setRedoStack([]);
               setActiveTab('circuit-builder');
             }}
+            onOpenMarketplace={handleOpenMarketplace}
+          />
+        )}
+
+        {activeTab === 'marketplace' && (
+          <AddOnMarketplace
+            region={settings.preferredSupplierRegion}
+            highlightModule={marketplaceHighlight}
+            onPreviewModule={(tab, moduleId) => {
+              if (moduleId === 'engineering_pro' && tab === 'circuit-builder') {
+                setBuilderFocusTab('oscilloscope');
+              }
+              setActiveTab(tab);
+            }}
+            onOpenSettingsTester={() => setActiveTab('settings')}
           />
         )}
 
@@ -597,6 +668,7 @@ export default function App() {
             aiConfigured={aiConfigured}
             onReplayTutorial={handleStartTutorial}
             onResetFreshStart={handleResetFreshStart}
+            onOpenMarketplace={handleOpenMarketplace}
           />
         )}
       </main>
@@ -622,5 +694,13 @@ export default function App() {
         onClearQueuedPrompt={() => setAiQueuedPrompt(null)}
       />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <EntitlementProvider>
+      <ElectronicsLabShell />
+    </EntitlementProvider>
   );
 }

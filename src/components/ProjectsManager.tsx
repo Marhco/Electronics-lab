@@ -8,10 +8,14 @@ import {
   FileSpreadsheet,
   FileImage,
   FolderOpen,
+  Lock,
+  ShieldCheck,
 } from 'lucide-react';
-import { ElectronicsProject } from '../types/electronics';
+import { ElectronicsProject, ModuleId } from '../types/electronics';
 import { getComponentDef } from '../data/componentCatalog';
 import { getPinPositionById } from '../engine/connectionManager';
+import { useEntitlements } from '../entitlements/EntitlementContext';
+import { FeatureGateBanner } from './FeatureGateBanner';
 
 interface ProjectsManagerProps {
   projects: ElectronicsProject[];
@@ -23,6 +27,7 @@ interface ProjectsManagerProps {
   onImportProject: (project: ElectronicsProject) => void;
   onUpdateActiveNotes: (notes: string) => void;
   onOpenInBuilder: (id: string) => void;
+  onOpenMarketplace: (highlightModule?: ModuleId) => void;
 }
 
 export const ProjectsManager: React.FC<ProjectsManagerProps> = ({
@@ -35,11 +40,17 @@ export const ProjectsManager: React.FC<ProjectsManagerProps> = ({
   onImportProject,
   onUpdateActiveNotes,
   onOpenInBuilder,
+  onOpenMarketplace,
 }) => {
+  const { checkFeature, expiredGrants } = useEntitlements();
+  const proExportAccess = checkFeature('pro.bom_svg_export');
+  const canProExport = proExportAccess.access === 'full';
+
   const [newName, setNewName] = useState('');
   const [newCategory, setNewCategory] = useState('DC Experiments');
   const [newDesc, setNewDesc] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
+  const [exportPreviewKind, setExportPreviewKind] = useState<'csv' | 'svg' | null>(null);
 
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? projects[0];
 
@@ -186,6 +197,15 @@ export const ProjectsManager: React.FC<ProjectsManagerProps> = ({
             </label>
           </div>
 
+          {expiredGrants.length > 0 && (
+            <div className="p-3.5 border border-emerald-500/40 bg-emerald-950/15 flex items-start gap-2.5 text-xs">
+              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              <div className="text-[#CBD5E1] leading-relaxed">
+                <strong className="text-white">Your files are always yours:</strong> Although a previous paid plan expired, all saved circuits, lab notes, uploaded photos, and <span className="font-mono text-white">.elab.json</span> backups remain 100% accessible.
+              </div>
+            </div>
+          )}
+
           {importError && (
             <div className="p-3 border border-rose-500/50 bg-rose-950/20 text-xs text-rose-300">
               {importError}
@@ -307,26 +327,84 @@ export const ProjectsManager: React.FC<ProjectsManagerProps> = ({
             <div className="space-y-2">
               <button
                 onClick={() => handleExportJson(activeProject)}
-                className="w-full flex items-center gap-2 px-3 py-2 border border-[#2E3545] hover:border-[#FACC15] text-[#E2E8F0] cursor-pointer"
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 border border-[#2E3545] hover:border-[#FACC15] text-[#E2E8F0] cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5 text-[#FACC15]" />
-                Export Project File (.elab.json)
+                <span className="flex items-center gap-2">
+                  <Download className="w-3.5 h-3.5 text-[#FACC15]" />
+                  Export Project File (.elab.json)
+                </span>
+                <span className="font-mono text-[10px] text-emerald-400">FREE</span>
               </button>
               <button
-                onClick={() => handleExportBomCsv(activeProject)}
-                className="w-full flex items-center gap-2 px-3 py-2 border border-[#2E3545] hover:border-[#FACC15] text-[#E2E8F0] cursor-pointer"
+                onClick={() =>
+                  canProExport
+                    ? handleExportBomCsv(activeProject)
+                    : setExportPreviewKind((cur) => (cur === 'csv' ? null : 'csv'))
+                }
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 border border-[#2E3545] hover:border-[#FACC15] text-[#E2E8F0] cursor-pointer"
               >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-[#FACC15]" />
-                Export Bill of Materials (.csv + DigiKey CA)
+                <span className="flex items-center gap-2">
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#FACC15]" />
+                  Export Bill of Materials (.csv)
+                </span>
+                {!canProExport && (
+                  <span className="flex items-center gap-1 font-mono text-[10px] text-[#94A3B8]">
+                    <Lock className="w-3 h-3" /> Pro
+                  </span>
+                )}
               </button>
               <button
-                onClick={() => handleExportSvg(activeProject)}
-                className="w-full flex items-center gap-2 px-3 py-2 border border-[#2E3545] hover:border-[#FACC15] text-[#E2E8F0] cursor-pointer"
+                onClick={() =>
+                  canProExport
+                    ? handleExportSvg(activeProject)
+                    : setExportPreviewKind((cur) => (cur === 'svg' ? null : 'svg'))
+                }
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 border border-[#2E3545] hover:border-[#FACC15] text-[#E2E8F0] cursor-pointer"
               >
-                <FileImage className="w-3.5 h-3.5 text-[#FACC15]" />
-                Export Circuit Diagram (.svg)
+                <span className="flex items-center gap-2">
+                  <FileImage className="w-3.5 h-3.5 text-[#FACC15]" />
+                  Export Circuit Diagram (.svg)
+                </span>
+                {!canProExport && (
+                  <span className="flex items-center gap-1 font-mono text-[10px] text-[#94A3B8]">
+                    <Lock className="w-3 h-3" /> Pro
+                  </span>
+                )}
               </button>
             </div>
+
+            {!canProExport && exportPreviewKind && (
+              <div className="space-y-2.5 pt-2 border-t border-[#262B35]">
+                <div className="p-2.5 bg-[#0B0C0E] border border-[#232833] font-mono text-[10px] text-[#94A3B8] space-y-1">
+                  <div className="text-[#FACC15]">
+                    {exportPreviewKind === 'csv'
+                      ? 'CSV BOM Export Preview'
+                      : 'SVG Vector Export Preview'}
+                  </div>
+                  {exportPreviewKind === 'csv' ? (
+                    <div className="overflow-x-auto whitespace-pre">
+                      {`Qty,Designators,Component,Part Number,Supplier\n${
+                        activeProject.components.length > 0
+                          ? activeProject.components
+                              .slice(0, 3)
+                              .map((c) => `1,${c.designator},${c.typeId},Auto-matched,DigiKey`)
+                              .join('\n')
+                          : '1,R1,Resistor 1kΩ,CFR-25JB-1K,DigiKey'
+                      }`}
+                    </div>
+                  ) : (
+                    <div>
+                      Vector SVG ({activeProject.components.length} components, {activeProject.wires.length} wires) ready for documentation and print.
+                    </div>
+                  )}
+                </div>
+                <FeatureGateBanner
+                  resolution={proExportAccess}
+                  onOpenMarketplace={onOpenMarketplace}
+                  compact
+                />
+              </div>
+            )}
 
             <div className="pt-3 border-t border-[#262B35] space-y-1.5">
               <label className="text-[#94A3B8] font-medium block">Diagnostic &amp; Lab Notes</label>

@@ -1,10 +1,12 @@
 export type AppTab =
   | 'circuit-builder'
+  | 'mechanical-lab'
   | 'motherboard-explorer'
   | 'repair-lab'
   | 'encyclopedia'
   | 'learning-centre'
   | 'projects'
+  | 'marketplace'
   | 'settings';
 
 export type ComponentCategory =
@@ -442,8 +444,20 @@ export interface AppSettings {
   showHoverHintsOnTouch: boolean;
 }
 
+export interface PhotoLabeledSpot {
+  id: string;
+  label: string;
+  partNumber?: string;
+  role: string;
+  knownByUser: boolean;
+  x: number; // 0..100%
+  y: number; // 0..100%
+  replacementQuery?: string;
+}
+
 export interface PhotoInventoryItem {
   id: string;
+  itemKind?: 'part' | 'pcb';
   matchedTypeId: string;
   customName: string;
   category: string;
@@ -452,8 +466,147 @@ export interface PhotoInventoryItem {
   packageType: string;
   confidence: IdentificationConfidence;
   summary: string;
+  knownFeedback?: string;
+  unknownExplanation?: string;
+  userKnownText?: string;
+  userUnknownText?: string;
+  labeledSpots?: PhotoLabeledSpot[];
+  replacementSearchQuery?: string;
+  notes?: string;
   photoDataUrl: string;
   capturedAt: string;
   detectedProps?: Record<string, number | string | boolean>;
   limitationsNote?: string;
 }
+
+// ============================================================================
+// ADD-ON MARKETPLACE & CENTRAL ENTITLEMENT TYPES
+// ============================================================================
+
+export type SupplierRegion = 'CA' | 'US' | 'UK';
+
+export type ModuleId = 'repair_lab' | 'mechanical_lab' | 'engineering_pro';
+
+export type PlanScope = ModuleId | 'all_access';
+
+export type FeatureKey =
+  | 'core.photo_identify'
+  | 'core.photo_inventory'
+  | 'core.circuit_builder'
+  | 'core.projects'
+  | 'repair.full_workbench'
+  | 'mechanical.workbench'
+  | 'pro.oscilloscope'
+  | 'pro.logic_probe'
+  | 'pro.board_ai_analyzer'
+  | 'pro.schematic_import'
+  | 'pro.bom_svg_export'
+  | 'pro.advanced_challenges';
+
+export type FeatureTier = 'free' | 'paid';
+
+export type FeatureAccessLevel = 'full' | 'preview' | 'locked';
+
+export type GrantSource = 'one_time' | 'subscription' | 'trial' | 'promo' | 'educational';
+
+export type GrantStatus = 'active' | 'expired' | 'revoked';
+
+export interface EntitlementGrant {
+  id: string;
+  source: GrantSource;
+  scope: PlanScope;
+  status: GrantStatus;
+  label: string;
+  grantedAt: string;
+  expiresAt?: string;
+  institutionOrCode?: string;
+  simulated?: boolean;
+}
+
+export interface FeaturePolicyRule {
+  key: FeatureKey;
+  label: string;
+  description: string;
+  tier: FeatureTier;
+  moduleId?: ModuleId;
+  supportsPreview: boolean;
+  previewSummary: string;
+  contextualHint: string;
+  immutableFree?: boolean;
+}
+
+export type FeaturePolicyOverrideMap = Partial<Record<FeatureKey, FeatureTier>>;
+
+export interface FeatureAccessResolution {
+  featureKey: FeatureKey;
+  access: FeatureAccessLevel;
+  effectiveTier: FeatureTier;
+  requiredModuleId?: ModuleId;
+  requiredModuleName?: string;
+  activeGrant: EntitlementGrant | null;
+  expiredGrant: EntitlementGrant | null;
+  isExpiredFallback: boolean;
+  supportsPreview: boolean;
+  previewSummary: string;
+  contextualHint: string;
+}
+
+export interface RegionalPricing {
+  CA: number;
+  US: number;
+  UK: number;
+}
+
+export interface ModuleCatalogItem {
+  id: ModuleId;
+  name: string;
+  shortTagline: string;
+  audience: string;
+  description: string;
+  oneTimePrice: RegionalPricing;
+  includedInAllAccess: boolean;
+  previewTab: AppTab;
+  previewDescription: string;
+  capabilities: string[];
+}
+
+export interface AllAccessPlanConfig {
+  id: 'all_access';
+  name: string;
+  tagline: string;
+  monthlyPrice: RegionalPricing;
+  annualPrice: RegionalPricing;
+  includedModules: ModuleId[];
+  highlights: string[];
+}
+
+export type EntitlementTesterPreset =
+  | 'free'
+  | 'repair_one_time'
+  | 'mechanical_one_time'
+  | 'pro_one_time'
+  | 'all_access_active'
+  | 'trial_7d'
+  | 'promo_active'
+  | 'educational_active'
+  | 'expired_subscription';
+
+export interface BillingCheckoutRequest {
+  scope: PlanScope;
+  interval: 'one_time' | 'monthly' | 'annual';
+  region: SupplierRegion;
+}
+
+export interface BillingCheckoutResult {
+  status: 'provider_not_configured';
+  message: string;
+  requestedPlan: PlanScope;
+  billingInterval: 'one_time' | 'monthly' | 'annual';
+}
+
+export interface BillingProviderAdapter {
+  providerName: string;
+  checkoutEnabled: boolean;
+  beginCheckout: (request: BillingCheckoutRequest) => BillingCheckoutResult;
+}
+

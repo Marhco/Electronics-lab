@@ -220,18 +220,25 @@ async function startServer() {
     }
   });
 
-  // Single Electronic Component Identification from User Camera Photo (Photo-Only Inventory)
+  // Step-by-Step PCB Board or Single Electronic Component Explainer & Labeler
   app.post('/api/ai/identify-part', async (req, res) => {
     const ai = getAiClient();
     if (!ai) {
       return res.status(503).json({
         error:
-          'Photo component identification is unavailable because the server Gemini API key is not configured.',
+          'Photo identification is unavailable because the server Gemini API key is not configured.',
       });
     }
 
     try {
-      const { imageBase64, mimeType = 'image/jpeg', userHint = '' } = req.body ?? {};
+      const {
+        imageBase64,
+        mimeType = 'image/jpeg',
+        userHint = '',
+        knownText = '',
+        unknownText = '',
+        userMarkers = [],
+      } = req.body ?? {};
       if (!imageBase64 || typeof imageBase64 !== 'string') {
         return res.status(400).json({ error: 'A photo payload is required.' });
       }
@@ -278,18 +285,31 @@ async function startServer() {
       ];
 
       const systemInstruction = [
-        'You are a friendly, accurate electronics technician identifying a single real-world electronic component from a user photograph for their personal Electronics Lab inventory.',
-        'First determine whether the photo actually depicts an electronic or electrical component, circuit part, battery, wire/connector, sensor, motor, or IC.',
-        'If the photo does NOT show an electronic/electrical component (for example, a person, furniture, food, weapon/firearm part, or unrelated everyday object), set isElectronicComponent to false and explain politely in rejectionReason that Electronics Lab only scans electronic components.',
-        `When isElectronicComponent is true, map matchedTypeId to the single closest ID from this exact list: ${supportedTypeIds.join(', ')}.`,
-        'Write name and summary in very simple, plain English that a beginner can immediately understand.',
-        'Be strictly honest about identification confidence ("confirmed", "probable", "possible", or "unknown"). Never fabricate hidden part numbers or unmarked MLCC capacitor values.',
-        'If a clear resistance value in ohms (from resistor color bands or SMD code) or voltage in volts (from a battery label like 9V or 3.7V) is visibly readable, populate detectedResistanceOhms or detectedVoltageV; otherwise set them to 0.',
+        'You are a patient, plain-English electronics mentor helping a user understand a photograph of EITHER a single electronic component OR a full printed circuit board (PCB).',
+        'First determine whether the photo shows an electronic/electrical component, module, sensor, wire, battery, or PCB.',
+        'If the photo does NOT show electronics or a PCB (for example, a person, furniture, food, weapon/firearm part, or unrelated everyday object), set isElectronicComponent to false and politely explain in rejectionReason that Electronics Lab only scans electronic parts and circuit boards.',
+        'Set itemKind to "pcb" if the photo shows a circuit board or multi-part module, or "part" if it shows a single electronic component.',
+        `Map matchedTypeId to the single closest simulation ID from this exact list: ${supportedTypeIds.join(', ')} (for a general PCB or controller board, pick the closest main IC or power module like "reg_lm7805", "buck_lm2596", "bms_tp4056", "ic_ne555", or "bios_w25q128").`,
+        'Review what the user says they ALREADY KNOW (if provided). In knownFeedback, gently confirm what they got right and clarify any gentle misconception in 1–2 friendly sentences.',
+        'Review what the user says they DO NOT KNOW (if provided). In unknownExplanation, clearly explain those exact parts or areas in simple everyday language without jargon. If they left it blank, explain the most important unfamiliar parts visible in the photo.',
+        'Return 1 to 6 labeledSpots placed accurately on the image using percentage coordinates x (5..95) and y (5..95). For a PCB, label the main distinct components/regions (e.g., power input, voltage regulator, main IC, capacitors, connectors). For a single part, label key identifiable features or terminals (e.g., body marking, anode/cathode stripe, pin 1 dot, color bands). Set knownByUser to true only for spots the user already recognized.',
+        'For replacementSearchQuery (on the main item and on each labeledSpot), provide a concise, realistic distributor search query (e.g., exact readable part number like "AMS1117-3.3" or practical replacement spec like "1k ohm 1/4W resistor" or "100uF 25V electrolytic capacitor") suitable for DigiKey or Mouser search. Never invent fake markings; if unmarked, give a safe descriptive search term and note what to measure in limitationsNote.',
+        'Be strictly honest about confidence ("confirmed", "probable", "possible", or "unknown").',
+        'If a clear resistance value in ohms or voltage in volts is visibly readable, populate detectedResistanceOhms or detectedVoltageV; otherwise set them to 0.',
       ].join('\n');
 
-      const promptText = userHint
-        ? `Identify the electronic component in this photo. User note: ${String(userHint).slice(0, 300)}`
-        : 'Identify the electronic component in this photo so the user can add it to their Electronics Lab inventory.';
+      const markerSummary =
+        Array.isArray(userMarkers) && userMarkers.length > 0
+          ? `User tapped points on the photo: ${JSON.stringify(userMarkers.slice(0, 8))}`
+          : '';
+
+      const promptParts = [
+        'Analyze this photo of an electronic part or PCB board, label key parts with coordinates, explain what the user wants to understand, and provide practical replacement part search terms.',
+        knownText ? `What the user ALREADY knows: "${String(knownText).slice(0, 400)}"` : '',
+        unknownText ? `What the user DOES NOT know / wants explained: "${String(unknownText).slice(0, 400)}"` : '',
+        userHint ? `Additional user note: "${String(userHint).slice(0, 300)}"` : '',
+        markerSummary,
+      ].filter(Boolean);
 
       const response = await ai.models.generateContent({
         model: 'gemini-4-hydrogen',
@@ -301,7 +321,7 @@ async function startServer() {
                 data: cleanBase64,
               },
             },
-            { text: promptText },
+            { text: promptParts.join('\n') },
           ],
         },
         config: {
@@ -313,6 +333,10 @@ async function startServer() {
             properties: {
               isElectronicComponent: { type: Type.BOOLEAN },
               rejectionReason: { type: Type.STRING },
+              itemKind: {
+                type: Type.STRING,
+                description: 'Either "part" or "pcb"',
+              },
               matchedTypeId: { type: Type.STRING },
               name: { type: Type.STRING },
               category: { type: Type.STRING },
@@ -324,9 +348,27 @@ async function startServer() {
                 description: 'One of: confirmed, probable, possible, unknown',
               },
               summary: { type: Type.STRING },
+              knownFeedback: { type: Type.STRING },
+              unknownExplanation: { type: Type.STRING },
+              replacementSearchQuery: { type: Type.STRING },
               limitationsNote: { type: Type.STRING },
               detectedResistanceOhms: { type: Type.NUMBER },
               detectedVoltageV: { type: Type.NUMBER },
+              labeledSpots: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    label: { type: Type.STRING },
+                    partNumber: { type: Type.STRING },
+                    role: { type: Type.STRING },
+                    knownByUser: { type: Type.BOOLEAN },
+                    x: { type: Type.NUMBER },
+                    y: { type: Type.NUMBER },
+                    replacementQuery: { type: Type.STRING },
+                  },
+                },
+              },
             },
           },
         },
@@ -350,7 +392,10 @@ async function startServer() {
   } else {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        allowedHosts: true,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

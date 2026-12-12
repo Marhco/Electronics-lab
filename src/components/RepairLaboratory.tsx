@@ -11,10 +11,13 @@ import {
   XCircle,
   Volume2,
   Info,
+  Lock,
 } from 'lucide-react';
 import { REPAIR_SCENARIOS } from '../data/repairScenarios';
 import { getComponentDef } from '../data/componentCatalog';
-import { ComponentDefinition, RepairComponentSlot } from '../types/electronics';
+import { ComponentDefinition, ModuleId, RepairComponentSlot } from '../types/electronics';
+import { useEntitlements } from '../entitlements/EntitlementContext';
+import { FeatureGateBanner } from './FeatureGateBanner';
 
 interface RepairLaboratoryProps {
   onInspectComponentDetail: (
@@ -22,6 +25,7 @@ interface RepairLaboratoryProps {
     tab?: 'overview' | 'pinout' | 'operation' | 'testing' | 'purchasing'
   ) => void;
   onAskAi: (prompt: string) => void;
+  onOpenMarketplace: (highlightModule?: ModuleId) => void;
 }
 
 type ProbeMode = 'DC_V' | 'RES_GND' | 'ACROSS_OHM' | 'DIODE' | 'CONTINUITY';
@@ -34,7 +38,12 @@ interface SlotBenchState {
 export const RepairLaboratory: React.FC<RepairLaboratoryProps> = ({
   onInspectComponentDetail,
   onAskAi,
+  onOpenMarketplace,
 }) => {
+  const { checkFeature } = useEntitlements();
+  const repairAccess = checkFeature('repair.full_workbench');
+  const isFullRepair = repairAccess.access === 'full';
+
   const [scenarioId, setScenarioId] = useState(REPAIR_SCENARIOS[0].id);
   const [slotStates, setSlotStates] = useState<Record<string, SlotBenchState>>({});
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
@@ -42,6 +51,7 @@ export const RepairLaboratory: React.FC<RepairLaboratoryProps> = ({
   const [thermalChecked, setThermalChecked] = useState(false);
   const [probeLogs, setProbeLogs] = useState<string[]>([]);
   const [powerTestResult, setPowerTestResult] = useState<'pass' | 'fail' | null>(null);
+  const [previewPrompt, setPreviewPrompt] = useState<string | null>(null);
 
   const scenario = useMemo(
     () => REPAIR_SCENARIOS.find((s) => s.id === scenarioId) ?? REPAIR_SCENARIOS[0],
@@ -64,6 +74,14 @@ export const RepairLaboratory: React.FC<RepairLaboratoryProps> = ({
   }, [scenario, slotStates]);
 
   const selectScenario = (id: string) => {
+    const idx = REPAIR_SCENARIOS.findIndex((s) => s.id === id);
+    if (!isFullRepair && idx > 0) {
+      setPreviewPrompt(
+        'Cases #2–#4 unlock with the Repair Lab add-on. You can probe Case #1 freely in Preview mode.'
+      );
+      return;
+    }
+    setPreviewPrompt(null);
     setScenarioId(id);
     setSlotStates({});
     setSelectedSlotId(null);
@@ -118,6 +136,12 @@ export const RepairLaboratory: React.FC<RepairLaboratoryProps> = ({
   };
 
   const handleDesolder = (slotId: string) => {
+    if (!isFullRepair) {
+      setPreviewPrompt(
+        'Hot-air desoldering and replacement parts installation unlock with the Repair Lab add-on.'
+      );
+      return;
+    }
     setSlotStates((prev) => ({
       ...prev,
       [slotId]: { removed: true, installedPartId: null },
@@ -126,6 +150,12 @@ export const RepairLaboratory: React.FC<RepairLaboratoryProps> = ({
   };
 
   const handleInstallReplacement = (slotId: string, partId: string) => {
+    if (!isFullRepair) {
+      setPreviewPrompt(
+        'Installing replacement components from the parts bin unlocks with the Repair Lab add-on.'
+      );
+      return;
+    }
     setSlotStates((prev) => ({
       ...prev,
       [slotId]: { removed: false, installedPartId: partId },
@@ -155,24 +185,32 @@ export const RepairLaboratory: React.FC<RepairLaboratoryProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
-          {REPAIR_SCENARIOS.map((sc) => (
-            <button
-              key={sc.id}
-              onClick={() => selectScenario(sc.id)}
-              className={`w-full text-left p-3 border transition-colors cursor-pointer ${
-                sc.id === scenario.id
-                  ? 'border-[#FACC15] bg-[#1B1F29]'
-                  : 'border-[#232833] bg-[#15181F] hover:border-[#3A4356]'
-              }`}
-            >
-              <div className="flex items-center justify-between text-[10px] font-mono text-[#94A3B8]">
-                <span>{sc.deviceType}</span>
-                <span className="text-[#FACC15]">{sc.difficulty}</span>
-              </div>
-              <div className="text-xs font-semibold text-white mt-1 leading-snug">{sc.title}</div>
-              <div className="text-[11px] text-[#94A3B8] mt-1 line-clamp-2">{sc.symptom}</div>
-            </button>
-          ))}
+          {REPAIR_SCENARIOS.map((sc, idx) => {
+            const caseLocked = !isFullRepair && idx > 0;
+            return (
+              <button
+                key={sc.id}
+                onClick={() => selectScenario(sc.id)}
+                className={`w-full text-left p-3 border transition-colors cursor-pointer ${
+                  sc.id === scenario.id
+                    ? 'border-[#FACC15] bg-[#1B1F29]'
+                    : caseLocked
+                    ? 'border-[#232833] bg-[#11141A] opacity-80 hover:border-[#3A4356]'
+                    : 'border-[#232833] bg-[#15181F] hover:border-[#3A4356]'
+                }`}
+              >
+                <div className="flex items-center justify-between text-[10px] font-mono text-[#94A3B8]">
+                  <span>{sc.deviceType}</span>
+                  <span className="flex items-center gap-1 text-[#FACC15]">
+                    {caseLocked && <Lock className="w-3 h-3 text-[#94A3B8]" />}
+                    {caseLocked ? 'Repair Lab' : sc.difficulty}
+                  </span>
+                </div>
+                <div className="text-xs font-semibold text-white mt-1 leading-snug">{sc.title}</div>
+                <div className="text-[11px] text-[#94A3B8] mt-1 line-clamp-2">{sc.symptom}</div>
+              </button>
+            );
+          })}
         </div>
       </aside>
 
@@ -233,14 +271,22 @@ export const RepairLaboratory: React.FC<RepairLaboratoryProps> = ({
             </div>
 
             <button
-              onClick={() => setThermalChecked((v) => !v)}
+              onClick={() => {
+                if (!isFullRepair) {
+                  setPreviewPrompt(
+                    'Thermal camera hotspot inspection unlocks with the Repair Lab add-on.'
+                  );
+                  return;
+                }
+                setThermalChecked((v) => !v);
+              }}
               className={`flex items-center gap-1.5 px-2.5 py-1 text-[11px] border cursor-pointer whitespace-nowrap ${
                 thermalChecked
                   ? 'border-orange-400 bg-orange-950/30 text-orange-300'
                   : 'border-[#2C3340] text-[#CBD5E1] hover:border-orange-400'
               }`}
             >
-              <Thermometer className="w-3.5 h-3.5" />
+              {!isFullRepair ? <Lock className="w-3.5 h-3.5" /> : <Thermometer className="w-3.5 h-3.5" />}
               {thermalChecked ? 'Thermal Overlay ON' : 'Check Thermal Camera'}
             </button>
           </div>
@@ -248,6 +294,13 @@ export const RepairLaboratory: React.FC<RepairLaboratoryProps> = ({
 
         {/* Interactive Faulty PCB Stage */}
         <div className="flex-1 overflow-auto p-4 bg-[#0A0C10] flex flex-col gap-4">
+          {!isFullRepair && (
+            <FeatureGateBanner
+              resolution={repairAccess}
+              onOpenMarketplace={onOpenMarketplace}
+              customMessage={previewPrompt ?? undefined}
+            />
+          )}
           <div className="border border-[#262B35] bg-[#0D1016] p-3">
             <div className="flex items-center justify-between text-[11px] text-[#94A3B8] mb-2">
               <span>Click any component on the board to probe it with the active DMM mode</span>
@@ -464,10 +517,16 @@ export const RepairLaboratory: React.FC<RepairLaboratoryProps> = ({
                 {!selectedState.removed ? (
                   <button
                     onClick={() => handleDesolder(selectedSlot.id)}
-                    className="w-full flex items-center justify-center gap-1.5 py-2 border border-rose-500/60 text-rose-300 hover:bg-rose-950/30 cursor-pointer"
+                    className={`w-full flex items-center justify-center gap-1.5 py-2 border cursor-pointer ${
+                      isFullRepair
+                        ? 'border-rose-500/60 text-rose-300 hover:bg-rose-950/30'
+                        : 'border-[#323948] text-[#94A3B8] hover:border-[#FACC15] hover:text-[#FACC15]'
+                    }`}
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Desolder &amp; Remove {selectedSlot.designator}
+                    {isFullRepair ? <Trash2 className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                    {isFullRepair
+                      ? `Desolder & Remove ${selectedSlot.designator}`
+                      : `Desolder ${selectedSlot.designator} (Repair Lab)`}
                   </button>
                 ) : (
                   <div className="space-y-2">
